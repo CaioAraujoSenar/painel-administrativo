@@ -1,0 +1,618 @@
+/* ==========================================================================
+   Controlador Principal da Aplicação — SENAR-PA
+   ========================================================================== */
+
+import { loadState, saveState, createDefaultState, loadBdEmpresas } from './store.js';
+import { parseSpreadsheetBuffer } from './importer.js';
+
+let state = loadState();
+let bdData = null;
+let bdChart = null;
+let activeDraftOfficeId = null;
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = `toast-item ${
+    type === 'warn'
+      ? 'bg-amber-900 text-amber-50 border-amber-400'
+      : 'bg-senar-dark text-white border-senar-light'
+  }`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+function getActiveProgram() {
+  return state.programs.find((p) => p.id === state.activeProgramId) || state.programs[0];
+}
+
+function getStatus(deadline, isComplete) {
+  if (isComplete) {
+    return { label: 'Assinado', cls: 'bg-emerald-100 text-senar-dark border-emerald-300' };
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  if (deadline && deadline < today) {
+    return { label: 'Vencido', cls: 'bg-red-100 text-red-800 border-red-300' };
+  }
+  return { label: 'Em Tramitação', cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+}
+
+function persistAndRender() {
+  if (!saveState(state)) {
+    showToast('Aviso: armazenamento local indisponível.', 'warn');
+  }
+  renderAll();
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  saveState(state);
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
+  });
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.className = active
+      ? 'tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-senar-green text-white shadow-sm transition cursor-pointer'
+      : 'tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:bg-senar-mint hover:text-senar-dark transition cursor-pointer';
+  });
+  renderActiveView();
+}
+
+function renderPrograms() {
+  const select = document.getElementById('active-program-select');
+  const prog = getActiveProgram();
+  select.innerHTML = state.programs
+    .map((p) => `<option value="${p.id}" ${p.id === prog.id ? 'selected' : ''}>${p.sigla} — ${p.name}</option>`)
+    .join('');
+
+  document.getElementById('active-program-pill').textContent = `Ativo: ${prog.sigla} · ${prog.name}`;
+
+  document.getElementById('program-chips').innerHTML = state.programs
+    .map((p) => {
+      const active = p.id === prog.id;
+      return `
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border ${
+          active ? 'bg-senar-green text-white border-senar-green' : 'bg-senar-bg text-senar-ink border-slate-200'
+        }">
+          <button type="button" data-prog-select="${p.id}" class="cursor-pointer">${p.sigla}</button>
+          ${
+            state.programs.length > 1
+              ? `<button type="button" data-prog-remove="${p.id}" class="opacity-70 hover:opacity-100 cursor-pointer">✕</button>`
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function renderBdChart() {
+  const canvas = document.getElementById('bdChartCanvas');
+  if (!canvas || typeof Chart === 'undefined' || !bdData) return;
+  if (bdChart) bdChart.destroy();
+
+  const labels = bdData.situations.map((s) => s.label);
+  const values = bdData.situations.map((s) => s.value);
+  const colors = bdData.situations.map((s) => s.color);
+
+  bdChart = new Chart(canvas, {
+    type: state.chartType || 'bar',
+    data: {
+      labels,
+      datasets: [{ label: 'Registros', data: values, backgroundColor: colors, borderRadius: state.chartType === 'bar' ? 8 : 0 }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: state.chartType !== 'bar', position: 'right' } },
+      scales: state.chartType === 'bar' ? { y: { beginAtZero: true } } : {},
+    },
+  });
+}
+
+function renderOverview() {
+  const prog = getActiveProgram();
+  const memos = state.memos.filter((m) => m.programId === prog.id);
+  const offices = state.offices.filter((o) => o.programId === prog.id);
+
+  if (bdData?.meta) {
+    document.getElementById('kpi-bd-total').textContent = bdData.meta.total;
+    document.getElementById('kpi-bd-contracted').textContent = bdData.meta.contracted;
+    document.getElementById('kpi-bd-terminated').textContent = bdData.meta.terminated;
+    document.getElementById('kpi-bd-pending').textContent = bdData.meta.pending;
+  }
+
+  document.getElementById('overview-memos-count').textContent = memos.length;
+  document.getElementById('overview-offices-count').textContent = offices.length;
+  document.getElementById('overview-techs-count').textContent = state.technicians.length;
+
+  document.getElementById('bd-breakdown-tbody').innerHTML = (bdData?.situations || [])
+    .map((d) => `<tr><td class="py-1.5 text-slate-700">${d.label}</td><td class="py-1.5 text-right font-bold text-senar-dark">${d.value}</td></tr>`)
+    .join('');
+
+  renderBdChart();
+}
+
+function renderMemos() {
+  const prog = getActiveProgram();
+  const q = (document.getElementById('quick-search').value || '').toLowerCase();
+  const statusFilter = document.getElementById('status-filter').value;
+  const allProg = state.memos.filter((m) => m.programId === prog.id);
+  const signed = allProg.filter((m) => m.sigs.company && m.sigs.coord && m.sigs.board).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const overdue = allProg.filter(
+    (m) => !(m.sigs.company && m.sigs.coord && m.sigs.board) && m.deadline && m.deadline < today
+  ).length;
+
+  document.getElementById('memo-kpis').innerHTML = [
+    ['Total (Programa)', allProg.length, 'text-senar-dark'],
+    ['Assinados (3/3)', signed, 'text-senar-green'],
+    ['Em Tramitação', Math.max(0, allProg.length - signed - overdue), 'text-amber-700'],
+    ['Vencidos', overdue, 'text-rose-700'],
+  ]
+    .map(
+      ([label, value, color]) =>
+        `<div class="card-surface p-4"><div class="text-[11px] font-bold uppercase text-slate-500">${label}</div><div class="text-2xl font-extrabold ${color} tabular-nums mt-1">${value}</div></div>`
+    )
+    .join('');
+
+  const rows = allProg.filter((m) => {
+    const isComp = m.sigs.company && m.sigs.coord && m.sigs.board;
+    const st = getStatus(m.deadline, isComp).label;
+    if (statusFilter !== 'ALL' && st !== statusFilter) return false;
+    return !q || `${m.code} ${m.requester} ${m.company} ${m.notes}`.toLowerCase().includes(q);
+  });
+
+  document.getElementById('memos-tbody').innerHTML = rows.length
+    ? rows
+        .map((m) => {
+          const isComp = m.sigs.company && m.sigs.coord && m.sigs.board;
+          const st = getStatus(m.deadline, isComp);
+          const sigBtn = (key, label) =>
+            `<button type="button" data-memo-sig="${m.id}:${key}" class="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+              m.sigs[key] ? 'bg-senar-green text-white border-senar-green' : 'bg-white text-slate-600 border-slate-300'
+            }">${m.sigs[key] ? '✓ ' : ''}${label}</button>`;
+
+          return `
+            <tr>
+              <td class="py-2.5 px-3 font-mono font-bold text-senar-dark">${m.code}</td>
+              <td class="py-2.5 px-3"><div class="font-semibold">${m.company}</div><div class="text-[11px] text-slate-500">${m.requester}</div></td>
+              <td class="py-2.5 px-3 font-mono tabular-nums">${m.deadline || '—'}</td>
+              <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${sigBtn('company', 'Emp')}${sigBtn('coord', 'Coord')}${sigBtn('board', 'Dir')}</div></td>
+              <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span></td>
+              <td class="py-2.5 px-3 text-right"><button type="button" data-memo-del="${m.id}" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button></td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum memorando encontrado.</td></tr>';
+}
+
+function renderOffices() {
+  const prog = getActiveProgram();
+  const q = (document.getElementById('quick-search').value || '').toLowerCase();
+  const statusFilter = document.getElementById('status-filter').value;
+  const allProg = state.offices.filter((o) => o.programId === prog.id);
+  const signed = allProg.filter((o) => o.sigs.superintendent && o.sigs.president).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const overdue = allProg.filter(
+    (o) => !(o.sigs.superintendent && o.sigs.president) && o.deadline && o.deadline < today
+  ).length;
+
+  document.getElementById('office-kpis').innerHTML = [
+    ['Total (Programa)', allProg.length, 'text-senar-dark'],
+    ['Assinados (2/2)', signed, 'text-senar-green'],
+    ['Em Tramitação', Math.max(0, allProg.length - signed - overdue), 'text-amber-700'],
+    ['Vencidos', overdue, 'text-rose-700'],
+  ]
+    .map(
+      ([label, value, color]) =>
+        `<div class="card-surface p-4"><div class="text-[11px] font-bold uppercase text-slate-500">${label}</div><div class="text-2xl font-extrabold ${color} tabular-nums mt-1">${value}</div></div>`
+    )
+    .join('');
+
+  const rows = allProg.filter((o) => {
+    const isComp = o.sigs.superintendent && o.sigs.president;
+    const st = getStatus(o.deadline, isComp).label;
+    if (statusFilter !== 'ALL' && st !== statusFilter) return false;
+    return !q || `${o.code} ${o.recipient} ${o.subject}`.toLowerCase().includes(q);
+  });
+
+  document.getElementById('offices-tbody').innerHTML = rows.length
+    ? rows
+        .map((o) => {
+          const isComp = o.sigs.superintendent && o.sigs.president;
+          const st = getStatus(o.deadline, isComp);
+          const sigBtn = (key, label) =>
+            `<button type="button" data-office-sig="${o.id}:${key}" class="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+              o.sigs[key] ? 'bg-senar-green text-white border-senar-green' : 'bg-white text-slate-600 border-slate-300'
+            }">${o.sigs[key] ? '✓ ' : ''}${label}</button>`;
+
+          return `
+            <tr>
+              <td class="py-2.5 px-3 font-mono font-bold text-senar-dark">${o.code}</td>
+              <td class="py-2.5 px-3"><div class="font-semibold">${o.recipient}</div><div class="text-[11px] text-slate-500">${o.subject}</div></td>
+              <td class="py-2.5 px-3 font-mono tabular-nums">${o.deadline || '—'}</td>
+              <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${sigBtn('superintendent', 'Sup')}${sigBtn('president', 'Pres')}</div></td>
+              <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span></td>
+              <td class="py-2.5 px-3 text-right space-x-2">
+                <button type="button" data-office-draft="${o.id}" class="text-senar-green font-bold hover:underline cursor-pointer">Minuta</button>
+                <button type="button" data-office-del="${o.id}" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum ofício encontrado.</td></tr>';
+}
+
+function renderTechnicians() {
+  const q = (document.getElementById('quick-search').value || '').toLowerCase();
+  const list = state.technicians.filter(
+    (t) => !q || `${t.technician} ${t.company} ${t.city} ${t.status}`.toLowerCase().includes(q)
+  );
+
+  document.getElementById('tech-list').innerHTML = list.length
+    ? list
+        .map((t) => {
+          const active = t.id === state.selectedTechId;
+          return `
+            <button type="button" data-tech-select="${t.id}" class="w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+              active ? 'bg-senar-mint border-senar-green' : 'bg-white border-slate-200 hover:bg-senar-bg'
+            }">
+              <div class="font-bold text-xs text-senar-dark">${t.technician}</div>
+              <div class="text-[11px] text-slate-600">${t.company} · ${t.city}</div>
+            </button>
+          `;
+        })
+        .join('')
+    : '<div class="p-4 text-xs text-slate-500">Nenhum técnico encontrado.</div>';
+
+  const selected = state.technicians.find((t) => t.id === state.selectedTechId) || list[0];
+  const panel = document.getElementById('tech-detail-panel');
+  if (!selected) {
+    panel.innerHTML = 'Selecione um técnico na lista ao lado para visualizar os dados da empresa.';
+    return;
+  }
+
+  const extraRows = Object.entries(selected.extra || {})
+    .map(
+      ([k, v]) =>
+        `<div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">${k}</div><div class="font-semibold text-senar-ink mt-0.5">${v}</div></div>`
+    )
+    .join('');
+
+  panel.innerHTML = `
+    <div class="space-y-4">
+      <div class="border-b border-slate-200 pb-3">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-senar-green">Ficha do Técnico &amp; Empresa</div>
+        <h4 class="text-lg font-extrabold text-senar-dark">${selected.technician}</h4>
+        <p class="text-xs text-slate-600">${selected.company}</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Município</div><div class="font-semibold mt-0.5">${selected.city}</div></div>
+        <div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Situação</div><div class="font-semibold mt-0.5">${selected.status}</div></div>
+        ${extraRows}
+      </div>
+    </div>
+  `;
+}
+
+function renderBadges() {
+  const prog = getActiveProgram();
+  document.getElementById('badge-memos').textContent = state.memos.filter((m) => m.programId === prog.id).length;
+  document.getElementById('badge-offices').textContent = state.offices.filter((o) => o.programId === prog.id).length;
+  document.getElementById('badge-techs').textContent = state.technicians.length;
+}
+
+function renderActiveView() {
+  renderBadges();
+  if (state.activeTab === 'overview') renderOverview();
+  else if (state.activeTab === 'memos') renderMemos();
+  else if (state.activeTab === 'offices') renderOffices();
+  else if (state.activeTab === 'technicians') renderTechnicians();
+}
+
+function renderAll() {
+  renderPrograms();
+  switchTab(state.activeTab || 'overview');
+}
+
+function rebuildDraftText() {
+  const office = state.offices.find((o) => o.id === activeDraftOfficeId);
+  const prog = getActiveProgram();
+  const code = office ? office.code : 'OF-XXX/2026';
+  const recipient = document.getElementById('draft-recipient').value.trim();
+  const channel = document.getElementById('draft-channel').value.trim();
+  const subject = document.getElementById('draft-subject').value.trim();
+  const sup = document.getElementById('draft-superintendent').value.trim();
+  const pres = document.getElementById('draft-president').value.trim();
+
+  document.getElementById('draft-body').value = [
+    'SISTEMA FAEPA / SENAR — ADMINISTRAÇÃO REGIONAL DO PARÁ',
+    `${code} — Programa: ${prog.sigla} (${prog.name})`,
+    `Belém/PA, ${new Date().toLocaleDateString('pt-BR')}`,
+    '',
+    `Ao(À) ${recipient || '[Destinatário]'}`,
+    `Meio/Protocolo: ${channel || 'Protocolo Externo'}`,
+    `Assunto: ${subject || '[Assunto]'}`,
+    '',
+    'Prezado(a) Senhor(a),',
+    'Cumprimentando-o(a), encaminhamos o presente ofício para providências e acompanhamento institucional.',
+    '',
+    'Atenciosamente,',
+    '',
+    '____________________________',
+    sup,
+    '',
+    '____________________________',
+    pres,
+  ].join('\n');
+}
+
+function openOfficeDraft(id) {
+  const office = state.offices.find((o) => o.id === id);
+  if (!office) return;
+  activeDraftOfficeId = id;
+  document.getElementById('draft-modal-title').textContent = `Minuta — ${office.code}`;
+  document.getElementById('draft-recipient').value = office.recipient || '';
+  document.getElementById('draft-channel').value = office.channel || '';
+  document.getElementById('draft-subject').value = office.subject || '';
+  document.getElementById('draft-superintendent').value = office.superintendentSigner || 'Superintendente — SENAR-PA';
+  document.getElementById('draft-president').value = office.presidentSigner || 'Presidente — Sistema FAEPA / SENAR-PA';
+  rebuildDraftText();
+  document.getElementById('office-draft-backdrop').classList.remove('hidden');
+}
+
+function closeOfficeDraft() {
+  activeDraftOfficeId = null;
+  document.getElementById('office-draft-backdrop').classList.add('hidden');
+}
+
+function bindEvents() {
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  document.getElementById('active-program-select').addEventListener('change', (e) => {
+    state.activeProgramId = e.target.value;
+    persistAndRender();
+  });
+
+  document.getElementById('quick-search').addEventListener('input', renderActiveView);
+  document.getElementById('status-filter').addEventListener('change', renderActiveView);
+
+  document.querySelectorAll('[data-chart-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.chartType = btn.dataset.chartType;
+      saveState(state);
+      renderBdChart();
+    });
+  });
+
+  document.getElementById('program-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const sigla = document.getElementById('prog-sigla').value.trim().toUpperCase();
+    const name = document.getElementById('prog-name').value.trim();
+    const desc = document.getElementById('prog-desc').value.trim();
+    if (!sigla || !name) return;
+    const id = `${sigla.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+    state.programs.push({ id, sigla, name, desc });
+    state.activeProgramId = id;
+    e.target.reset();
+    persistAndRender();
+    showToast(`Programa ${sigla} adicionado!`);
+  });
+
+  document.getElementById('memo-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const prog = getActiveProgram();
+    state.memos.unshift({
+      id: `m-${Date.now().toString(36)}`,
+      programId: prog.id,
+      code: document.getElementById('memo-code').value.trim(),
+      requester: document.getElementById('memo-requester').value.trim(),
+      company: document.getElementById('memo-company').value.trim(),
+      deadline: document.getElementById('memo-deadline').value,
+      notes: document.getElementById('memo-notes').value.trim(),
+      sigs: { company: false, coord: false, board: false },
+    });
+    e.target.reset();
+    persistAndRender();
+    showToast('Memorando salvo!');
+  });
+
+  document.getElementById('office-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const prog = getActiveProgram();
+    state.offices.unshift({
+      id: `o-${Date.now().toString(36)}`,
+      programId: prog.id,
+      code: document.getElementById('office-code').value.trim(),
+      recipient: document.getElementById('office-recipient').value.trim(),
+      channel: document.getElementById('office-channel').value.trim() || 'Protocolo Externo',
+      deadline: document.getElementById('office-deadline').value,
+      subject: document.getElementById('office-subject').value.trim(),
+      superintendentSigner: 'Superintendente — SENAR Administração Regional do Pará',
+      presidentSigner: 'Presidente — Sistema FAEPA / SENAR-PA',
+      sigs: { superintendent: false, president: false },
+    });
+    e.target.reset();
+    persistAndRender();
+    showToast('Ofício salvo!');
+  });
+
+  document.getElementById('tech-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const rec = {
+      id: `t-${Date.now().toString(36)}`,
+      technician: document.getElementById('tech-name').value.trim(),
+      company: document.getElementById('tech-company').value.trim(),
+      city: document.getElementById('tech-city').value.trim() || '—',
+      status: document.getElementById('tech-status').value.trim() || 'Sem situação',
+      extra: {},
+    };
+    state.technicians.unshift(rec);
+    state.selectedTechId = rec.id;
+    e.target.reset();
+    document.getElementById('tech-modal').classList.add('hidden');
+    persistAndRender();
+    showToast('Técnico cadastrado!');
+  });
+
+  document.getElementById('excel-input').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const imported = parseSpreadsheetBuffer(evt.target.result);
+        if (!imported.length) {
+          showToast('Planilha vazia.', 'warn');
+          return;
+        }
+        state.technicians = imported;
+        state.selectedTechId = imported[0].id;
+        persistAndRender();
+        showToast(`${imported.length} registros importados de ${file.name}!`);
+      } catch {
+        showToast('Erro ao ler a planilha.', 'warn');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    e.target.value = '';
+  });
+
+  document.getElementById('export-json-btn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `senar-pa-painel-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON exportado!');
+  });
+
+  document.getElementById('import-json-input').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.target.result);
+        if (!parsed || !Array.isArray(parsed.programs)) throw new Error();
+        state = { ...createDefaultState(), ...parsed };
+        persistAndRender();
+        showToast('JSON importado com sucesso!');
+      } catch {
+        showToast('Arquivo JSON inválido.', 'warn');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  ['draft-recipient', 'draft-channel', 'draft-subject', 'draft-superintendent', 'draft-president'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', rebuildDraftText);
+  });
+
+  document.getElementById('save-draft-btn').addEventListener('click', () => {
+    const office = state.offices.find((o) => o.id === activeDraftOfficeId);
+    if (!office) return;
+    office.recipient = document.getElementById('draft-recipient').value.trim();
+    office.channel = document.getElementById('draft-channel').value.trim();
+    office.subject = document.getElementById('draft-subject').value.trim();
+    office.superintendentSigner = document.getElementById('draft-superintendent').value.trim();
+    office.presidentSigner = document.getElementById('draft-president').value.trim();
+    persistAndRender();
+    showToast('Campos da minuta salvos!');
+  });
+
+  document.getElementById('copy-draft-btn').addEventListener('click', () => {
+    navigator.clipboard?.writeText(document.getElementById('draft-body').value).then(() => showToast('Minuta copiada!'));
+  });
+
+  document.getElementById('close-draft-btn').addEventListener('click', closeOfficeDraft);
+  document.getElementById('office-draft-backdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'office-draft-backdrop') closeOfficeDraft();
+  });
+
+  document.getElementById('open-tech-modal-btn').addEventListener('click', () => {
+    document.getElementById('tech-modal').classList.remove('hidden');
+  });
+  document.getElementById('close-tech-modal-btn').addEventListener('click', () => {
+    document.getElementById('tech-modal').classList.add('hidden');
+  });
+  document.getElementById('tech-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'tech-modal') document.getElementById('tech-modal').classList.add('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('button');
+    if (!target) return;
+
+    if (target.dataset.progSelect) {
+      state.activeProgramId = target.dataset.progSelect;
+      persistAndRender();
+    } else if (target.dataset.progRemove) {
+      if (state.programs.length <= 1) {
+        showToast('Mantenha ao menos um programa cadastrado.', 'warn');
+        return;
+      }
+      const id = target.dataset.progRemove;
+      state.programs = state.programs.filter((p) => p.id !== id);
+      if (state.activeProgramId === id) state.activeProgramId = state.programs[0].id;
+      persistAndRender();
+      showToast('Programa removido.');
+    } else if (target.dataset.memoSig) {
+      const [id, key] = target.dataset.memoSig.split(':');
+      const memo = state.memos.find((m) => m.id === id);
+      if (memo) {
+        memo.sigs[key] = !memo.sigs[key];
+        persistAndRender();
+      }
+    } else if (target.dataset.memoDel) {
+      state.memos = state.memos.filter((m) => m.id !== target.dataset.memoDel);
+      persistAndRender();
+      showToast('Memorando excluído.');
+    } else if (target.dataset.officeSig) {
+      const [id, key] = target.dataset.officeSig.split(':');
+      const office = state.offices.find((o) => o.id === id);
+      if (office) {
+        office.sigs[key] = !office.sigs[key];
+        persistAndRender();
+      }
+    } else if (target.dataset.officeDel) {
+      state.offices = state.offices.filter((o) => o.id !== target.dataset.officeDel);
+      persistAndRender();
+      showToast('Ofício excluído.');
+    } else if (target.dataset.officeDraft) {
+      openOfficeDraft(target.dataset.officeDraft);
+    } else if (target.dataset.techSelect) {
+      state.selectedTechId = target.dataset.techSelect;
+      saveState(state);
+      renderTechnicians();
+    }
+  });
+}
+
+function startClock() {
+  const el = document.getElementById('header-clock');
+  const tick = () => {
+    el.textContent = new Date().toLocaleString('pt-BR');
+  };
+  tick();
+  setInterval(tick, 30000);
+}
+
+async function init() {
+  bdData = await loadBdEmpresas();
+  bindEvents();
+  startClock();
+  renderAll();
+}
+
+init();

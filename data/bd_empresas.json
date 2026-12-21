@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "source": "BD EMPRESAS",
+    "updated_at": "2026-12-21",
+    "total": 446,
+    "contracted": 221,
+    "terminated": 165,
+    "pending": 60
+  },
+  "situations": [
+    {
+      "label": "Contratada",
+      "value": 221,
+      "color": "#006847"
+    },
+    {
+      "label": "Distratada",
+      "value": 165,
+      "color": "#dc2626"
+    },
+    {
+      "label": "Sem situação",
+      "value": 18,
+      "color": "#64748b"
+    },
+    {
+      "label": "OS Suspensa",
+      "value": 17,
+      "color": "#d97706"
+    },
+    {
+      "label": "OS Lib. Gerência",
+      "value": 13,
+      "color": "#0284c7"
+    },
+    {
+      "label": "Aguardando CND",
+      "value": 6,
+      "color": "#7c3aed"
+    },
+    {
+      "label": "Memo Arquivado",
+      "value": 4,
+      "color": "#475569"
+    },
+    {
+      "label": "Assin. Empresa",
+      "value": 2,
+      "color": "#6ec046"
+    }
+  ]
+}

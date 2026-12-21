@@ -1,0 +1,84 @@
+/* ==========================================================================
+   Painel Administrativo — SENAR-PA
+   Arquitetura CSS modular para GitHub Pages
+   ========================================================================== */
+
+:root {
+  --senar-green: #006847;
+  --senar-dark: #004c34;
+  --senar-light: #6ec046;
+  --senar-bg: #f3f6f4;
+  --senar-mint: #e9f4ee;
+  --senar-ink: #152820;
+  --border-subtle: rgba(0, 76, 52, 0.12);
+  --shadow-card: 0 6px 24px -4px rgba(0, 76, 52, 0.08), 0 1px 4px rgba(21, 40, 32, 0.05);
+  --shadow-float: 0 16px 40px -8px rgba(0, 76, 52, 0.24);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--senar-bg);
+  color: var(--senar-ink);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.header-gradient {
+  background: linear-gradient(135deg, var(--senar-dark) 0%, var(--senar-green) 100%);
+}
+
+.card-surface {
+  background: #ffffff;
+  border-radius: 1rem;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.thin-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: #e5efe9;
+  border-radius: 9999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: #96b6a5;
+  border-radius: 9999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--senar-green);
+}
+
+.toast-item {
+  pointer-events: auto;
+  border-left-width: 4px;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-float);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+}
