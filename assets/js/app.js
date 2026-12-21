@@ -248,11 +248,48 @@ function renderOffices() {
     : '<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum ofício encontrado.</td></tr>';
 }
 
+function getSemaphoreBadge(semaphore) {
+  const s = String(semaphore || '').toLowerCase();
+  if (s.includes('verde')) return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+  if (s.includes('amarel') || s.includes('aten')) return 'bg-amber-100 text-amber-900 border-amber-300';
+  if (s.includes('vermel') || s.includes('crít') || s.includes('crit')) return 'bg-rose-100 text-rose-900 border-rose-300';
+  return 'bg-slate-100 text-slate-700 border-slate-300';
+}
+
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/\u0300-\u036f/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function renderTechnicians() {
-  const q = (document.getElementById('quick-search').value || '').toLowerCase();
-  const list = state.technicians.filter(
-    (t) => !q || `${t.technician} ${t.company} ${t.city} ${t.status}`.toLowerCase().includes(q)
-  );
+  const techInput = document.getElementById('tech-search-input');
+  const clearBtn = document.getElementById('tech-search-clear');
+  const techQuery = normalizeText(techInput?.value || '');
+  const globalQuery = normalizeText(document.getElementById('quick-search')?.value || '');
+
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !techQuery);
+  }
+
+  const list = state.technicians.filter((t) => {
+    const techName = normalizeText(t.technician);
+    if (techQuery && !techName.includes(techQuery)) {
+      return false;
+    }
+    if (!globalQuery) return true;
+    const hay = normalizeText(
+      `${t.technician} ${t.nature || ''} ${t.company || ''} ${t.cnpj || ''} ${t.contract || ''} ${t.status || ''} ${t.semaphore || ''} ${t.chain || ''}`
+    );
+    return hay.includes(globalQuery);
+  });
+
+  const countEl = document.getElementById('tech-filter-count');
+  if (countEl) {
+    countEl.textContent = `${list.length} / ${state.technicians.length}`;
+  }
 
   document.getElementById('tech-list').innerHTML = list.length
     ? list
@@ -263,12 +300,11 @@ function renderTechnicians() {
               active ? 'bg-senar-mint border-senar-green' : 'bg-white border-slate-200 hover:bg-senar-bg'
             }">
               <div class="font-bold text-xs text-senar-dark">${t.technician}</div>
-              <div class="text-[11px] text-slate-600">${t.company} · ${t.city}</div>
             </button>
           `;
         })
         .join('')
-    : '<div class="p-4 text-xs text-slate-500">Nenhum técnico encontrado.</div>';
+    : `<div class="p-4 text-xs text-slate-500">Nenhum técnico encontrado${techQuery ? ` para "${techInput.value.trim()}"` : ''}.</div>`;
 
   const selected = state.technicians.find((t) => t.id === state.selectedTechId) || list[0];
   const panel = document.getElementById('tech-detail-panel');
@@ -277,24 +313,34 @@ function renderTechnicians() {
     return;
   }
 
-  const extraRows = Object.entries(selected.extra || {})
-    .map(
-      ([k, v]) =>
-        `<div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">${k}</div><div class="font-semibold text-senar-ink mt-0.5">${v}</div></div>`
-    )
-    .join('');
+  const semCls = getSemaphoreBadge(selected.semaphore);
+  const fields = [
+    ['NATUREZA', selected.nature || '—'],
+    ['NOME DA EMPRESA', selected.company || '—'],
+    ['CNPJ', selected.cnpj || '—'],
+    ['CONTRATO', selected.contract || '—'],
+    ['SITUAÇÃO', selected.status || '—'],
+    ['SEMÁFORO', `<span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${semCls}">${selected.semaphore || '—'}</span>`],
+    ['CADEIA PRODUTIVA ATUAL', selected.chain || '—'],
+  ];
 
   panel.innerHTML = `
     <div class="space-y-4">
       <div class="border-b border-slate-200 pb-3">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-senar-green">Ficha do Técnico &amp; Empresa</div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-senar-green">Informações do Técnico &amp; Empresa</div>
         <h4 class="text-lg font-extrabold text-senar-dark">${selected.technician}</h4>
-        <p class="text-xs text-slate-600">${selected.company}</p>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Município</div><div class="font-semibold mt-0.5">${selected.city}</div></div>
-        <div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Situação</div><div class="font-semibold mt-0.5">${selected.status}</div></div>
-        ${extraRows}
+        ${fields
+          .map(
+            ([label, val]) => `
+          <div class="rounded-xl bg-senar-bg p-3.5 border border-slate-200">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${label}</div>
+            <div class="font-semibold text-xs text-senar-ink mt-1">${val}</div>
+          </div>
+        `
+          )
+          .join('')}
       </div>
     </div>
   `;
@@ -382,6 +428,18 @@ function bindEvents() {
   });
 
   document.getElementById('quick-search').addEventListener('input', renderActiveView);
+  const techSearchInput = document.getElementById('tech-search-input');
+  const techSearchClear = document.getElementById('tech-search-clear');
+  if (techSearchInput) {
+    techSearchInput.addEventListener('input', renderTechnicians);
+  }
+  if (techSearchClear && techSearchInput) {
+    techSearchClear.addEventListener('click', () => {
+      techSearchInput.value = '';
+      renderTechnicians();
+      techSearchInput.focus();
+    });
+  }
   document.getElementById('status-filter').addEventListener('change', renderActiveView);
 
   document.querySelectorAll('[data-chart-type]').forEach((btn) => {

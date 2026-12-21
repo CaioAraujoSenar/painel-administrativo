@@ -366,7 +366,23 @@
           <h3 class="text-base font-extrabold text-senar-dark">Técnicos &amp; Empresas (Importação Excel / CSV)</h3>
           <p class="text-xs text-slate-500">Importe sua planilha <strong>.xlsx</strong> ou <strong>.csv</strong>. Clique no nome do técnico para ver a empresa.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
+          <div class="relative flex-1 sm:flex-initial">
+            <input
+              id="tech-search-input"
+              type="search"
+              placeholder="Filtrar por nome do técnico..."
+              aria-label="Filtrar por nome do técnico"
+              class="w-full sm:w-64 rounded-xl border border-slate-300 bg-senar-bg px-3.5 py-2.5 pr-8 text-xs font-medium text-senar-ink focus:outline-none focus:border-senar-green"
+            />
+            <button
+              id="tech-search-clear"
+              type="button"
+              title="Limpar filtro"
+              aria-label="Limpar filtro de técnico"
+              class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-senar-dark font-bold px-1 cursor-pointer"
+            >✕</button>
+          </div>
           <label class="px-4 py-2.5 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold transition cursor-pointer">
             Importar Excel / CSV
             <input id="excel-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
@@ -379,7 +395,10 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div class="lg:col-span-5 card-surface p-4 space-y-2 max-h-[560px] overflow-y-auto thin-scroll">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-2 pb-1">Lista de Técnicos</div>
+          <div class="flex items-center justify-between px-2 pb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Lista de Técnicos</span>
+            <span id="tech-filter-count" class="text-[11px] font-bold text-senar-green tabular-nums">0</span>
+          </div>
           <div id="tech-list" class="space-y-1.5"></div>
         </div>
 
