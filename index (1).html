@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Administrativo — SENAR-PA (Memorandos e Ofícios)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            senar: {
+              green: '#006847',
+              dark: '#004c34',
+              light: '#6ec046',
+              bg: '#f3f6f4',
+              mint: '#e9f4ee',
+              ink: '#152820',
+            },
+          },
+          boxShadow: {
+            card: '0 6px 24px -4px rgba(0, 76, 52, 0.08), 0 1px 4px rgba(21, 40, 32, 0.05)',
+            float: '0 16px 40px -8px rgba(0, 76, 52, 0.24)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f3f6f4;
+      color: #152820;
+      overflow-x: hidden;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .thin-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: #e5efe9; border-radius: 9999px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: #96b6a5; border-radius: 9999px; }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: #006847; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-senar-bg text-senar-ink antialiased">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0 no-print"></div>
+
+  <!-- Cabeçalho Institucional SENAR / CNA -->
+  <header class="sticky top-0 z-40 shadow-sm no-print" style="background: linear-gradient(135deg, #004c34 0%, #006847 100%);">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 text-white">
+      <div class="flex items-center gap-3.5">
+        <div class="bg-white rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-sm shrink-0">
+          <svg class="w-9 h-9" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo SENAR">
+            <path d="M12 48C16 28 28 16 48 12" stroke="#006847" stroke-width="5" stroke-linecap="round"/>
+            <path d="M18 54C24 34 36 24 54 20" stroke="#6ec046" stroke-width="5" stroke-linecap="round"/>
+            <path d="M8 38C14 22 24 14 40 10" stroke="#004c34" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M26 56C32 40 42 32 56 28" stroke="#006847" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>
+          <div class="leading-none">
+            <div class="text-sm font-extrabold tracking-tight text-senar-dark">SENAR</div>
+            <div class="text-[10px] font-bold text-senar-green uppercase">FAEPA • PA</div>
+          </div>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-xl font-extrabold tracking-tight">Painel Administrativo — SENAR-PA (Memorandos e Ofícios)</h1>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-senar-light text-senar-dark">Belém / Castanhal-PA</span>
+          </div>
+          <p class="text-xs text-emerald-100/90">
+            KPIs BD EMPRESAS, Tramitação interna (Memorandos), Ofícios externos e Técnicos &amp; Empresas
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label class="flex flex-col text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+          Programa Ativo
+          <select id="active-program-select" onchange="onProgramChanged()" class="mt-0.5 rounded-xl bg-white text-senar-ink px-3 py-1.5 text-xs font-bold min-w-[220px] cursor-pointer focus:outline-none"></select>
+        </label>
+
+        <a
+          href="https://drive.google.com/drive/folders/0AHDwRTg6erlDUk9PVA"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold text-white transition"
+        >
+          <span>Drive do Setor</span>
+          <span>↗</span>
+        </a>
+
+        <button type="button" onclick="exportJsonState()" class="px-3.5 py-2 rounded-xl bg-senar-light hover:brightness-95 text-senar-dark text-xs font-extrabold transition cursor-pointer">
+          Exportar JSON
+        </button>
+
+        <label class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold text-white transition cursor-pointer">
+          Importar JSON
+          <input type="file" accept=".json,application/json" class="hidden" onchange="importJsonState(event)" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Aviso Discreto de Apoio Administrativo -->
+  <div class="bg-white/85 border-b border-slate-200 text-slate-600 text-[11px] no-print">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex flex-wrap items-center justify-between gap-2">
+      <span>
+        <strong class="text-senar-dark">Aviso de apoio administrativo:</strong> ferramenta de organização e acompanhamento — não autoriza pagamentos nem altera sistemas oficiais.
+      </span>
+      <span id="header-clock" class="font-mono text-slate-500 tabular-nums"></span>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Caixa de Gestão de Programas Executados no Setor -->
+    <section class="bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 border-l-[5px] border-l-senar-green space-y-3.5 no-print">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-senar-dark">Programas Executados no Setor Administrativo</h2>
+          <p class="text-xs text-slate-500">Adicione ou remova programas com sigla, nome e descrição. Cada registro fica vinculado ao programa ativo.</p>
+        </div>
+        <span id="active-program-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-senar-mint text-senar-dark border border-senar-light/50"></span>
+      </div>
+
+      <form onsubmit="handleAddProgram(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 text-xs">
+        <input id="prog-sigla" type="text" required maxlength="10" placeholder="Sigla (ex.: PS)" class="lg:col-span-2 rounded-xl border border-slate-300 px-3 py-2 uppercase font-mono font-bold" />
+        <input id="prog-name" type="text" required placeholder="Nome do programa (ex.: Promoção Social)" class="lg:col-span-4 rounded-xl border border-slate-300 px-3 py-2" />
+        <input id="prog-desc" type="text" placeholder="Descrição / observação" class="lg:col-span-4 rounded-xl border border-slate-300 px-3 py-2" />
+        <button type="submit" class="lg:col-span-2 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold py-2 px-4 transition cursor-pointer">
+          + Adicionar
+        </button>
+      </form>
+
+      <div id="program-chips" class="flex flex-wrap gap-2"></div>
+    </section>
+
+    <!-- Abas Principais + Busca Rápida e Filtro de Status -->
+    <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 no-print">
+      <nav class="flex flex-wrap gap-2" role="tablist" aria-label="Abas principais">
+        <button type="button" data-tab="overview" onclick="switchTab('overview')" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
+          Visão Geral / KPIs
+        </button>
+        <button type="button" data-tab="memos" onclick="switchTab('memos')" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
+          Memorandos (Interno)
+          <span id="badge-memos" class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-black/10 tabular-nums">0</span>
+        </button>
+        <button type="button" data-tab="offices" onclick="switchTab('offices')" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
+          Ofícios (Externo)
+          <span id="badge-offices" class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-black/10 tabular-nums">0</span>
+        </button>
+        <button type="button" data-tab="technicians" onclick="switchTab('technicians')" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
+          Técnicos &amp; Empresas
+          <span id="badge-techs" class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-black/10 tabular-nums">0</span>
+        </button>
+      </nav>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <input
+          id="quick-search"
+          type="text"
+          oninput="renderActiveView()"
+          placeholder="Busca rápida por nº, técnico, destinatário ou empresa..."
+          class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 w-full sm:w-72"
+        />
+        <select id="status-filter" onchange="renderActiveView()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold cursor-pointer">
+          <option value="ALL">Todos os status</option>
+          <option value="Em Tramitação">Em Tramitação</option>
+          <option value="Assinado">Assinado</option>
+          <option value="Vencido">Vencido</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 0: VISÃO GERAL / KPIs (BD EMPRESAS)                               -->
+    <!-- ===================================================================== -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total de Registros (BD)</div>
+          <div id="kpi-bd-total" class="mt-1 text-3xl font-extrabold text-senar-dark tabular-nums">446</div>
+          <div class="mt-1 text-xs text-slate-500">100,0% da base consolidada</div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-senar-green">Contratadas</div>
+          <div id="kpi-bd-contracted" class="mt-1 text-3xl font-extrabold text-senar-green tabular-nums">221</div>
+          <div class="mt-1 text-xs text-slate-500">49,6% ativas / em contrato</div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Distratadas</div>
+          <div id="kpi-bd-terminated" class="mt-1 text-3xl font-extrabold text-rose-700 tabular-nums">165</div>
+          <div class="mt-1 text-xs text-slate-500">37,0% encerradas / distratos</div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Em Tramitação / Pendências</div>
+          <div id="kpi-bd-pending" class="mt-1 text-3xl font-extrabold text-amber-700 tabular-nums">60</div>
+          <div class="mt-1 text-xs text-slate-500">13,5% (OS, CND, Memo, Assin.)</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-senar-dark">Situação dos Registros — BD EMPRESAS</h3>
+              <p class="text-xs text-slate-500">Distribuição por situação operacional</p>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button type="button" onclick="setChartType('bar')" class="px-3 py-1.5 rounded-lg bg-senar-mint text-senar-dark font-bold cursor-pointer">Barras</button>
+              <button type="button" onclick="setChartType('doughnut')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">Rosca</button>
+            </div>
+          </div>
+          <div class="h-72">
+            <canvas id="bdChartCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 space-y-4">
+          <h3 class="text-base font-extrabold text-senar-dark">Resumo Operacional do Setor</h3>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="rounded-xl bg-senar-bg p-3.5 border border-emerald-950/10">
+              <div class="text-slate-500 font-semibold">Memorandos (Programa)</div>
+              <div id="overview-memos-count" class="text-2xl font-extrabold text-senar-dark mt-0.5 tabular-nums">0</div>
+            </div>
+            <div class="rounded-xl bg-senar-bg p-3.5 border border-emerald-950/10">
+              <div class="text-slate-500 font-semibold">Ofícios (Programa)</div>
+              <div id="overview-offices-count" class="text-2xl font-extrabold text-senar-dark mt-0.5 tabular-nums">0</div>
+            </div>
+            <div class="rounded-xl bg-senar-bg p-3.5 border border-emerald-950/10">
+              <div class="text-slate-500 font-semibold">Técnicos Importados</div>
+              <div id="overview-techs-count" class="text-2xl font-extrabold text-senar-dark mt-0.5 tabular-nums">0</div>
+            </div>
+            <div class="rounded-xl bg-senar-bg p-3.5 border border-emerald-950/10">
+              <div class="text-slate-500 font-semibold">Acesso Rápido</div>
+              <button type="button" onclick="switchTab('technicians')" class="mt-1.5 inline-flex items-center gap-1 text-senar-green font-extrabold hover:underline cursor-pointer">
+                Abrir Técnicos →
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto thin-scroll">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                  <th class="py-1.5">Situação</th>
+                  <th class="py-1.5 text-right">Qtd.</th>
+                </tr>
+              </thead>
+              <tbody id="bd-breakdown-tbody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 1: MEMORANDOS (INTERNO)                                           -->
+    <!-- ===================================================================== -->
+    <section id="tab-memos" class="tab-panel hidden space-y-6">
+      <div id="memo-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 space-y-3">
+          <div>
+            <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Memorando (Interno)</h3>
+            <p class="text-[11px] text-slate-500">Circulação interna entre setores. Esteira: <strong>Empresa → Coordenação → Diretoria</strong>.</p>
+          </div>
+          <form onsubmit="handleAddMemo(event)" class="space-y-2.5 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Nº do Memorando *</label>
+                <input id="memo-code" type="text" required placeholder="MEMO-018/2026" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Prazo *</label>
+                <input id="memo-deadline" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Setor Solicitante *</label>
+              <input id="memo-requester" type="text" required placeholder="Ex.: Equipe Técnica ATeG — Belém/PA" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Destino / Empresa *</label>
+              <input id="memo-company" type="text" required placeholder="Ex.: Amazônia Leite & Campo Ltda" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Observações</label>
+              <textarea id="memo-notes" rows="2" placeholder="Objeto da contratação, município, referência..." class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold transition cursor-pointer">
+              Salvar Memorando
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-8 bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-senar-dark">Memorandos Salvos &amp; Esteira (3 Etapas)</h3>
+            <span class="text-[11px] font-semibold text-slate-500">Empresa · Coordenação · Diretoria</span>
+          </div>
+          <div class="overflow-x-auto thin-scroll">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 bg-senar-mint text-senar-dark uppercase text-[11px]">
+                  <th class="py-2.5 px-3">Nº</th>
+                  <th class="py-2.5 px-3">Setor / Destino</th>
+                  <th class="py-2.5 px-3">Prazo</th>
+                  <th class="py-2.5 px-3">Assinaturas (3)</th>
+                  <th class="py-2.5 px-3">Status</th>
+                  <th class="py-2.5 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="memos-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 2: OFÍCIOS (EXTERNO)                                              -->
+    <!-- ===================================================================== -->
+    <section id="tab-offices" class="tab-panel hidden space-y-6">
+      <div id="office-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 space-y-3">
+          <div>
+            <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Ofício (Externo)</h3>
+            <p class="text-[11px] text-slate-500">Comunicação externa formal. Esteira: <strong>Superintendente → Presidente</strong>.</p>
+          </div>
+          <form onsubmit="handleAddOffice(event)" class="space-y-2.5 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Nº do Ofício *</label>
+                <input id="office-code" type="text" required placeholder="OF-012/2026" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Prazo *</label>
+                <input id="office-deadline" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Destinatário Externo *</label>
+              <input id="office-recipient" type="text" required placeholder="Ex.: Sindicato Rural de Castanhal-PA" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Meio / Protocolo</label>
+              <input id="office-channel" type="text" placeholder="Ex.: Protocolo Presencial / SEI / E-mail" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Assunto *</label>
+              <textarea id="office-subject" rows="2" required placeholder="Ex.: Encaminhamento de relação de produtores e cronograma..." class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold transition cursor-pointer">
+              Salvar Ofício
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-8 bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-senar-dark">Ofícios Salvos &amp; Esteira (2 Etapas)</h3>
+            <span class="text-[11px] font-semibold text-slate-500">Superintendente · Presidente</span>
+          </div>
+          <div class="overflow-x-auto thin-scroll">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 bg-senar-mint text-senar-dark uppercase text-[11px]">
+                  <th class="py-2.5 px-3">Nº</th>
+                  <th class="py-2.5 px-3">Destinatário / Meio</th>
+                  <th class="py-2.5 px-3">Prazo</th>
+                  <th class="py-2.5 px-3">Assinaturas (2)</th>
+                  <th class="py-2.5 px-3">Status</th>
+                  <th class="py-2.5 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="offices-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 3: TÉCNICOS & EMPRESAS (EXCEL / CSV + DETALHE AO CLICAR)        -->
+    <!-- ===================================================================== -->
+    <section id="tab-technicians" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 shadow-card border border-emerald-950/10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h3 class="text-base font-extrabold text-senar-dark">Técnicos &amp; Empresas (Importação Excel / CSV)</h3>
+          <p class="text-xs text-slate-500">Importe sua planilha <strong>.xlsx</strong> ou <strong>.csv</strong> da base BD EMPRESAS. Clique no nome do técnico para ver os dados da empresa.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="px-4 py-2.5 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold transition cursor-pointer">
+            Importar Excel / CSV
+            <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleImportExcel(event)" />
+          </label>
+          <button type="button" onclick="openAddTechModal()" class="px-4 py-2.5 rounded-xl bg-senar-mint text-senar-dark border border-senar-light/60 font-extrabold cursor-pointer">
+            + Cadastro Manual
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white rounded-2xl p-4 shadow-card border border-emerald-950/10 space-y-2 max-h-[560px] overflow-y-auto thin-scroll">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-2 pb-1">Lista de Técnicos</div>
+          <div id="tech-list" class="space-y-1.5"></div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-2xl p-6 shadow-card border border-emerald-950/10">
+          <div id="tech-detail-panel" class="text-xs text-slate-500">
+            Selecione um técnico na lista ao lado para visualizar os dados da empresa.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Drawer / Modal de Minuta Formal de Ofício -->
+  <div id="office-draft-backdrop" class="hidden fixed inset-0 z-50 bg-black/50 flex justify-end no-print" onclick="closeOfficeDraft(event)">
+    <aside class="bg-white w-full max-w-xl h-full shadow-float flex flex-col justify-between overflow-y-auto thin-scroll" onclick="event.stopPropagation()">
+      <div class="p-6 space-y-4">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-senar-green">Comunicação Externa Formal</span>
+            <h3 id="draft-modal-title" class="text-lg font-extrabold text-senar-dark">Minuta de Ofício Institucional</h3>
+          </div>
+          <button type="button" onclick="closeOfficeDraft()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold cursor-pointer">Fechar ✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Destinatário</label>
+            <input id="draft-recipient" type="text" oninput="rebuildDraftText()" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Meio / Protocolo</label>
+            <input id="draft-channel" type="text" oninput="rebuildDraftText()" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Assunto</label>
+            <input id="draft-subject" type="text" oninput="rebuildDraftText()" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Assinatura — Superintendente</label>
+            <input id="draft-superintendent" type="text" oninput="rebuildDraftText()" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Assinatura — Presidente</label>
+            <input id="draft-president" type="text" oninput="rebuildDraftText()" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1 text-xs">Texto da Minuta (Editável)</label>
+          <textarea id="draft-body" rows="13" class="w-full rounded-xl border border-slate-300 bg-senar-bg p-3.5 text-xs font-mono leading-relaxed"></textarea>
+        </div>
+      </div>
+
+      <div class="p-4 bg-senar-mint border-t border-slate-200 flex flex-wrap justify-end gap-2">
+        <button type="button" onclick="saveDraftChanges()" class="px-4 py-2 rounded-xl border border-senar-dark text-senar-dark text-xs font-extrabold cursor-pointer">Salvar Campos</button>
+        <button type="button" onclick="copyDraftBody()" class="px-4 py-2 rounded-xl bg-senar-green hover:bg-senar-dark text-white text-xs font-extrabold cursor-pointer">Copiar Minuta</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal Cadastro Manual de Técnico / Empresa -->
+  <div id="tech-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print" onclick="closeAddTechModal()">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-float space-y-4" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Técnico &amp; Empresa</h3>
+        <button type="button" onclick="closeAddTechModal()" class="text-xs font-bold text-slate-500 cursor-pointer">✕</button>
+      </div>
+      <form onsubmit="handleAddTech(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">Nome do Técnico *</label>
+          <input id="tech-name" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Empresa *</label>
+          <input id="tech-company" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1">Município</label>
+            <input id="tech-city" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Situação</label>
+            <input id="tech-status" type="text" placeholder="Contratada" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold cursor-pointer">
+          Salvar Registro
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'senar_pa_admin_module_v3';
+    const BD_SITUATIONS = [
+      { label: 'Contratada', value: 221 },
+      { label: 'Distratada', value: 165 },
+      { label: 'Sem situação', value: 18 },
+      { label: 'OS Suspensa', value: 17 },
+      { label: 'OS Lib. Gerência', value: 13 },
+      { label: 'Aguardando CND', value: 6 },
+      { label: 'Memo Arquivado', value: 4 },
+      { label: 'Assin. Empresa', value: 2 },
+    ];
+
+    function buildDefaultState() {
+      return {
+        activeTab: 'overview',
+        activeProgramId: 'ateg',
+        chartType: 'bar',
+        selectedTechId: 't-1',
+        programs: [
+          { id: 'ateg', sigla: 'ATeG', name: 'Assistência Técnica e Gerencial', desc: 'Cadeias produtivas, SISATeG e contratos' },
+          { id: 'fpr', sigla: 'FPR', name: 'Formação Profissional Rural', desc: 'Turmas de capacitação gestão e técnica' },
+          { id: 'ps', sigla: 'PS', name: 'Promoção Social', desc: 'Ações educativas e comunitárias' },
+          { id: 'serv', sigla: 'SERV', name: 'Senar Serviços', desc: 'Consultorias especializadas' },
+        ],
+        memos: [
+          {
+            id: 'm-101',
+            programId: 'ateg',
+            code: 'MEMO-012/2026',
+            requester: 'Equipe Técnica ATeG — Belém/PA',
+            company: 'AgroSul Prestadora Ltda',
+            deadline: '2026-12-28',
+            notes: 'Contratação interna para assistência técnica — Castanhal/PA',
+            sigs: { company: true, coord: true, board: false },
+          },
+          {
+            id: 'm-102',
+            programId: 'ateg',
+            code: 'MEMO-009/2026',
+            requester: 'Gerência de Cadeias — Castanhal/PA',
+            company: 'Norte Campo Consultoria ME',
+            deadline: '2026-12-12',
+            notes: 'Aditivo de metas — Bovinocultura de Leite',
+            sigs: { company: true, coord: false, board: false },
+          },
+          {
+            id: 'm-103',
+            programId: 'fpr',
+            code: 'MEMO-024/2026',
+            requester: 'Coordenação FPR — Belém/PA',
+            company: 'Capacita Pará Treinamentos',
+            deadline: '2026-12-30',
+            notes: 'Turma de Gestão Rural na Prática',
+            sigs: { company: true, coord: true, board: true },
+          },
+        ],
+        offices: [
+          {
+            id: 'o-201',
+            programId: 'ateg',
+            code: 'OF-005/2026',
+            recipient: 'Sindicato Rural de Castanhal-PA',
+            channel: 'Protocolo Presencial / E-mail',
+            deadline: '2026-12-26',
+            subject: 'Encaminhamento de relação de produtores e agenda institucional ATeG',
+            superintendentSigner: 'Superintendente — SENAR Administração Regional do Pará',
+            presidentSigner: 'Presidente — Sistema FAEPA / SENAR-PA',
+            sigs: { superintendent: true, president: false },
+          },
+          {
+            id: 'o-202',
+            programId: 'ateg',
+            code: 'OF-002/2026',
+            recipient: 'Secretaria Municipal de Agricultura de Belém-PA',
+            channel: 'SEI / Protocolo Externo',
+            deadline: '2026-12-15',
+            subject: 'Articulação para apoio logístico em campo',
+            superintendentSigner: 'Superintendente — SENAR Administração Regional do Pará',
+            presidentSigner: 'Presidente — Sistema FAEPA / SENAR-PA',
+            sigs: { superintendent: false, president: false },
+          },
+        ],
+        technicians: [
+          {
+            id: 't-1',
+            technician: 'Carlos Alberto Mendes',
+            company: 'Amazônia Leite & Campo Ltda',
+            city: 'Castanhal/PA',
+            status: 'Contratada',
+            extra: { 'Cadeia': 'Bovinocultura de Leite', 'Contrato': 'ATeG-2026/014' },
+          },
+          {
+            id: 't-2',
+            technician: 'Fernanda Souza Lima',
+            company: 'Norte Campo Consultoria ME',
+            city: 'Belém/PA',
+            status: 'OS Lib. Gerência',
+            extra: { 'Cadeia': 'Fruticultura', 'Pendência': 'Aguardando assinatura' },
+          },
+          {
+            id: 't-3',
+            technician: 'Rafael Oliveira Costa',
+            company: 'AgroSul Prestadora Ltda',
+            city: 'Paragominas/PA',
+            status: 'Contratada',
+            extra: { 'Cadeia': 'Grãos', 'Contrato': 'ATeG-2026/021' },
+          },
+        ],
+      };
+    }
+
+    let state = loadState();
+    let activeDraftOfficeId = null;
+    let bdChart = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return buildDefaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.programs)) return buildDefaultState();
+        parsed.memos = Array.isArray(parsed.memos) ? parsed.memos : [];
+        parsed.offices = Array.isArray(parsed.offices) ? parsed.offices : [];
+        parsed.technicians = Array.isArray(parsed.technicians) ? parsed.technicians : [];
+        return parsed;
+      } catch {
+        return buildDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        showToast('Aviso: não foi possível salvar no localStorage.', 'warn');
+      }
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border-l-4 rounded-xl px-4 py-3 text-xs font-bold shadow-float ${
+        type === 'warn' ? 'bg-amber-900 text-amber-50 border-amber-400' : 'bg-senar-dark text-white border-senar-light'
+      }`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function getActiveProgram() {
+      return state.programs.find((p) => p.id === state.activeProgramId) || state.programs[0];
+    }
+
+    function getStatus(deadline, isComplete) {
+      if (isComplete) return { label: 'Assinado', cls: 'bg-emerald-100 text-senar-dark border-emerald-300' };
+      const today = new Date().toISOString().slice(0, 10);
+      if (deadline && deadline < today) return { label: 'Vencido', cls: 'bg-red-100 text-red-800 border-red-300' };
+      return { label: 'Em Tramitação', cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+    }
+
+    function onProgramChanged() {
+      state.activeProgramId = document.getElementById('active-program-select').value;
+      saveState();
+      renderAll();
+    }
+
+    function handleAddProgram(e) {
+      e.preventDefault();
+      const sigla = document.getElementById('prog-sigla').value.trim().toUpperCase();
+      const name = document.getElementById('prog-name').value.trim();
+      const desc = document.getElementById('prog-desc').value.trim();
+      if (!sigla || !name) return;
+      const id = `${sigla.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+      state.programs.push({ id, sigla, name, desc });
+      state.activeProgramId = id;
+      saveState();
+      e.target.reset();
+      renderAll();
+      showToast(`Programa ${sigla} adicionado!`);
+    }
+
+    function handleRemoveProgram(id) {
+      if (state.programs.length <= 1) {
+        showToast('Mantenha ao menos um programa cadastrado.', 'warn');
+        return;
+      }
+      state.programs = state.programs.filter((p) => p.id !== id);
+      if (state.activeProgramId === id) state.activeProgramId = state.programs[0].id;
+      saveState();
+      renderAll();
+      showToast('Programa removido.');
+    }
+
+    function handleAddMemo(e) {
+      e.preventDefault();
+      const prog = getActiveProgram();
+      state.memos.unshift({
+        id: 'm-' + Date.now().toString(36),
+        programId: prog.id,
+        code: document.getElementById('memo-code').value.trim(),
+        requester: document.getElementById('memo-requester').value.trim(),
+        company: document.getElementById('memo-company').value.trim(),
+        deadline: document.getElementById('memo-deadline').value,
+        notes: document.getElementById('memo-notes').value.trim(),
+        sigs: { company: false, coord: false, board: false },
+      });
+      saveState();
+      e.target.reset();
+      renderAll();
+      showToast('Memorando salvo!');
+    }
+
+    function handleAddOffice(e) {
+      e.preventDefault();
+      const prog = getActiveProgram();
+      state.offices.unshift({
+        id: 'o-' + Date.now().toString(36),
+        programId: prog.id,
+        code: document.getElementById('office-code').value.trim(),
+        recipient: document.getElementById('office-recipient').value.trim(),
+        channel: document.getElementById('office-channel').value.trim() || 'Protocolo Externo',
+        deadline: document.getElementById('office-deadline').value,
+        subject: document.getElementById('office-subject').value.trim(),
+        superintendentSigner: 'Superintendente — SENAR Administração Regional do Pará',
+        presidentSigner: 'Presidente — Sistema FAEPA / SENAR-PA',
+        sigs: { superintendent: false, president: false },
+      });
+      saveState();
+      e.target.reset();
+      renderAll();
+      showToast('Ofício salvo!');
+    }
+
+    function toggleMemoSig(id, key) {
+      const m = state.memos.find((x) => x.id === id);
+      if (!m) return;
+      m.sigs[key] = !m.sigs[key];
+      saveState();
+      renderAll();
+    }
+
+    function toggleOfficeSig(id, key) {
+      const o = state.offices.find((x) => x.id === id);
+      if (!o) return;
+      o.sigs[key] = !o.sigs[key];
+      saveState();
+      renderAll();
+    }
+
+    function deleteMemo(id) {
+      state.memos = state.memos.filter((x) => x.id !== id);
+      saveState();
+      renderAll();
+      showToast('Memorando excluído.');
+    }
+
+    function deleteOffice(id) {
+      state.offices = state.offices.filter((x) => x.id !== id);
+      saveState();
+      renderAll();
+      showToast('Ofício excluído.');
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      saveState();
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const active = b.dataset.tab === tab;
+        b.className = active
+          ? 'tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-senar-green text-white shadow-sm transition cursor-pointer'
+          : 'tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:bg-senar-mint hover:text-senar-dark transition cursor-pointer';
+      });
+      renderActiveView();
+    }
+
+    function setChartType(type) {
+      state.chartType = type;
+      saveState();
+      renderBdChart();
+    }
+
+    function renderBdChart() {
+      const ctx = document.getElementById('bdChartCanvas');
+      if (!ctx || typeof Chart === 'undefined') return;
+      if (bdChart) bdChart.destroy();
+      const labels = BD_SITUATIONS.map((d) => d.label);
+      const values = BD_SITUATIONS.map((d) => d.value);
+      const colors = ['#006847', '#dc2626', '#64748b', '#d97706', '#0284c7', '#7c3aed', '#475569', '#6ec046'];
+      bdChart = new Chart(ctx, {
+        type: state.chartType || 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Registros',
+            data: values,
+            backgroundColor: colors,
+            borderRadius: state.chartType === 'bar' ? 8 : 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: state.chartType !== 'bar', position: 'right' } },
+          scales: state.chartType === 'bar' ? { y: { beginAtZero: true } } : {},
+        },
+      });
+    }
+
+    function openOfficeDraft(id) {
+      const o = state.offices.find((x) => x.id === id);
+      if (!o) return;
+      activeDraftOfficeId = id;
+      document.getElementById('draft-modal-title').textContent = `Minuta — ${o.code}`;
+      document.getElementById('draft-recipient').value = o.recipient || '';
+      document.getElementById('draft-channel').value = o.channel || '';
+      document.getElementById('draft-subject').value = o.subject || '';
+      document.getElementById('draft-superintendent').value = o.superintendentSigner || 'Superintendente — SENAR-PA';
+      document.getElementById('draft-president').value = o.presidentSigner || 'Presidente — Sistema FAEPA / SENAR-PA';
+      rebuildDraftText();
+      document.getElementById('office-draft-backdrop').classList.remove('hidden');
+    }
+
+    function closeOfficeDraft() {
+      activeDraftOfficeId = null;
+      document.getElementById('office-draft-backdrop').classList.add('hidden');
+    }
+
+    function rebuildDraftText() {
+      const o = state.offices.find((x) => x.id === activeDraftOfficeId);
+      const prog = getActiveProgram();
+      const code = o ? o.code : 'OF-XXX/2026';
+      const recipient = document.getElementById('draft-recipient').value.trim();
+      const channel = document.getElementById('draft-channel').value.trim();
+      const subject = document.getElementById('draft-subject').value.trim();
+      const sup = document.getElementById('draft-superintendent').value.trim();
+      const pres = document.getElementById('draft-president').value.trim();
+
+      document.getElementById('draft-body').value = [
+        'SISTEMA FAEPA / SENAR — ADMINISTRAÇÃO REGIONAL DO PARÁ',
+        `${code} — Programa: ${prog.sigla} (${prog.name})`,
+        `Belém/PA, ${new Date().toLocaleDateString('pt-BR')}`,
+        '',
+        `Ao(À) ${recipient || '[Destinatário]'}`,
+        `Meio/Protocolo: ${channel || 'Protocolo Externo'}`,
+        `Assunto: ${subject || '[Assunto]'}`,
+        '',
+        'Prezado(a) Senhor(a),',
+        'Cumprimentando-o(a), encaminhamos o presente ofício para providências e acompanhamento institucional.',
+        '',
+        'Atenciosamente,',
+        '',
+        `____________________________`,
+        sup,
+        '',
+        `____________________________`,
+        pres,
+      ].join('\n');
+    }
+
+    function saveDraftChanges() {
+      const o = state.offices.find((x) => x.id === activeDraftOfficeId);
+      if (!o) return;
+      o.recipient = document.getElementById('draft-recipient').value.trim();
+      o.channel = document.getElementById('draft-channel').value.trim();
+      o.subject = document.getElementById('draft-subject').value.trim();
+      o.superintendentSigner = document.getElementById('draft-superintendent').value.trim();
+      o.presidentSigner = document.getElementById('draft-president').value.trim();
+      saveState();
+      renderAll();
+      showToast('Campos da minuta salvos!');
+    }
+
+    function copyDraftBody() {
+      const txt = document.getElementById('draft-body').value;
+      navigator.clipboard?.writeText(txt).then(() => showToast('Minuta copiada!'));
+    }
+
+    function openAddTechModal() {
+      document.getElementById('tech-modal').classList.remove('hidden');
+    }
+
+    function closeAddTechModal() {
+      document.getElementById('tech-modal').classList.add('hidden');
+    }
+
+    function handleAddTech(e) {
+      e.preventDefault();
+      const rec = {
+        id: 't-' + Date.now().toString(36),
+        technician: document.getElementById('tech-name').value.trim(),
+        company: document.getElementById('tech-company').value.trim(),
+        city: document.getElementById('tech-city').value.trim() || '—',
+        status: document.getElementById('tech-status').value.trim() || 'Sem situação',
+        extra: {},
+      };
+      state.technicians.unshift(rec);
+      state.selectedTechId = rec.id;
+      saveState();
+      e.target.reset();
+      closeAddTechModal();
+      renderAll();
+      showToast('Técnico cadastrado!');
+    }
+
+    function handleImportExcel(e) {
+      const file = e.target.files?.[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const wb = XLSX.read(evt.target.result, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          if (!rows.length) {
+            showToast('Planilha vazia.', 'warn');
+            return;
+          }
+          const imported = rows.map((r, idx) => {
+            const keys = Object.keys(r);
+            const findKey = (pats) => keys.find((k) => pats.some((p) => k.toLowerCase().includes(p)));
+            const techKey = findKey(['tecnico', 'técnico', 'consultor', 'instrutor', 'nome']);
+            const compKey = findKey(['empresa', 'razao', 'razão', 'prestadora', 'fornecedor']);
+            const cityKey = findKey(['municipio', 'município', 'cidade', 'uf']);
+            const statKey = findKey(['situacao', 'situação', 'status']);
+            const extra = {};
+            keys.forEach((k) => {
+              if (![techKey, compKey, cityKey, statKey].includes(k) && r[k] !== '') extra[k] = r[k];
+            });
+            return {
+              id: `imp-${Date.now()}-${idx}`,
+              technician: String(r[techKey] || `Registro ${idx + 1}`).trim(),
+              company: String(r[compKey] || 'Não informada').trim(),
+              city: String(r[cityKey] || '—').trim(),
+              status: String(r[statKey] || 'Sem situação').trim(),
+              extra,
+            };
+          });
+          state.technicians = imported;
+          state.selectedTechId = imported[0]?.id || null;
+          saveState();
+          renderAll();
+          showToast(`${imported.length} registros importados de ${file.name}!`);
+        } catch {
+          showToast('Erro ao ler a planilha.', 'warn');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      e.target.value = '';
+    }
+
+    function selectTech(id) {
+      state.selectedTechId = id;
+      saveState();
+      renderTechnicians();
+    }
+
+    function exportJsonState() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `senar-pa-painel-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exportado!');
+    }
+
+    function importJsonState(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          if (!parsed || !Array.isArray(parsed.programs)) throw new Error();
+          state = Object.assign(buildDefaultState(), parsed);
+          saveState();
+          renderAll();
+          showToast('JSON importado com sucesso!');
+        } catch {
+          showToast('Arquivo JSON inválido.', 'warn');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    function renderPrograms() {
+      const sel = document.getElementById('active-program-select');
+      const prog = getActiveProgram();
+      sel.innerHTML = state.programs.map((p) => `<option value="${p.id}" ${p.id === prog.id ? 'selected' : ''}>${p.sigla} — ${p.name}</option>`).join('');
+      document.getElementById('active-program-pill').textContent = `Ativo: ${prog.sigla} · ${prog.name}`;
+      document.getElementById('program-chips').innerHTML = state.programs.map((p) => `
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border ${p.id === prog.id ? 'bg-senar-green text-white border-senar-green' : 'bg-senar-bg text-senar-ink border-slate-200'}">
+          <button type="button" onclick="state.activeProgramId='${p.id}';saveState();renderAll();" class="cursor-pointer">${p.sigla}</button>
+          ${state.programs.length > 1 ? `<button type="button" onclick="handleRemoveProgram('${p.id}')" class="opacity-70 hover:opacity-100 cursor-pointer">✕</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function renderOverview() {
+      const prog = getActiveProgram();
+      const memos = state.memos.filter((m) => m.programId === prog.id);
+      const offices = state.offices.filter((o) => o.programId === prog.id);
+      document.getElementById('overview-memos-count').textContent = memos.length;
+      document.getElementById('overview-offices-count').textContent = offices.length;
+      document.getElementById('overview-techs-count').textContent = state.technicians.length;
+      document.getElementById('bd-breakdown-tbody').innerHTML = BD_SITUATIONS.map((d) => `
+        <tr><td class="py-1.5 text-slate-700">${d.label}</td><td class="py-1.5 text-right font-bold text-senar-dark">${d.value}</td></tr>
+      `).join('');
+      renderBdChart();
+    }
+
+    function renderMemos() {
+      const prog = getActiveProgram();
+      const q = (document.getElementById('quick-search').value || '').toLowerCase();
+      const stFilter = document.getElementById('status-filter').value;
+      const allProg = state.memos.filter((m) => m.programId === prog.id);
+      const signed = allProg.filter((m) => m.sigs.company && m.sigs.coord && m.sigs.board).length;
+      const today = new Date().toISOString().slice(0, 10);
+      const overdue = allProg.filter((m) => !(m.sigs.company && m.sigs.coord && m.sigs.board) && m.deadline && m.deadline < today).length;
+
+      document.getElementById('memo-kpis').innerHTML = [
+        ['Total (Programa)', allProg.length, 'text-senar-dark'],
+        ['Assinados (3/3)', signed, 'text-senar-green'],
+        ['Em Tramitação', allProg.length - signed - overdue, 'text-amber-700'],
+        ['Vencidos', overdue, 'text-rose-700'],
+      ].map(([l, v, c]) => `<div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-950/10"><div class="text-[11px] font-bold uppercase text-slate-500">${l}</div><div class="text-2xl font-extrabold ${c} tabular-nums mt-1">${v}</div></div>`).join('');
+
+      const rows = allProg.filter((m) => {
+        const isComp = m.sigs.company && m.sigs.coord && m.sigs.board;
+        const st = getStatus(m.deadline, isComp).label;
+        if (stFilter !== 'ALL' && st !== stFilter) return false;
+        return !q || `${m.code} ${m.requester} ${m.company} ${m.notes}`.toLowerCase().includes(q);
+      });
+
+      document.getElementById('memos-tbody').innerHTML = rows.length ? rows.map((m) => {
+        const isComp = m.sigs.company && m.sigs.coord && m.sigs.board;
+        const st = getStatus(m.deadline, isComp);
+        const sigBtn = (k, lbl) => `<button type="button" onclick="toggleMemoSig('${m.id}','${k}')" class="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${m.sigs[k] ? 'bg-senar-green text-white border-senar-green' : 'bg-white text-slate-600 border-slate-300'}">${m.sigs[k] ? '✓ ' : ''}${lbl}</button>`;
+        return `
+          <tr>
+            <td class="py-2.5 px-3 font-mono font-bold text-senar-dark">${m.code}</td>
+            <td class="py-2.5 px-3"><div class="font-semibold">${m.company}</div><div class="text-[11px] text-slate-500">${m.requester}</div></td>
+            <td class="py-2.5 px-3 font-mono tabular-nums">${m.deadline || '—'}</td>
+            <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${sigBtn('company', 'Emp')}${sigBtn('coord', 'Coord')}${sigBtn('board', 'Dir')}</div></td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span></td>
+            <td class="py-2.5 px-3 text-right"><button type="button" onclick="deleteMemo('${m.id}')" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button></td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum memorando encontrado.</td></tr>';
+    }
+
+    function renderOffices() {
+      const prog = getActiveProgram();
+      const q = (document.getElementById('quick-search').value || '').toLowerCase();
+      const stFilter = document.getElementById('status-filter').value;
+      const allProg = state.offices.filter((o) => o.programId === prog.id);
+      const signed = allProg.filter((o) => o.sigs.superintendent && o.sigs.president).length;
+      const today = new Date().toISOString().slice(0, 10);
+      const overdue = allProg.filter((o) => !(o.sigs.superintendent && o.sigs.president) && o.deadline && o.deadline < today).length;
+
+      document.getElementById('office-kpis').innerHTML = [
+        ['Total (Programa)', allProg.length, 'text-senar-dark'],
+        ['Assinados (2/2)', signed, 'text-senar-green'],
+        ['Em Tramitação', allProg.length - signed - overdue, 'text-amber-700'],
+        ['Vencidos', overdue, 'text-rose-700'],
+      ].map(([l, v, c]) => `<div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-950/10"><div class="text-[11px] font-bold uppercase text-slate-500">${l}</div><div class="text-2xl font-extrabold ${c} tabular-nums mt-1">${v}</div></div>`).join('');
+
+      const rows = allProg.filter((o) => {
+        const isComp = o.sigs.superintendent && o.sigs.president;
+        const st = getStatus(o.deadline, isComp).label;
+        if (stFilter !== 'ALL' && st !== stFilter) return false;
+        return !q || `${o.code} ${o.recipient} ${o.subject}`.toLowerCase().includes(q);
+      });
+
+      document.getElementById('offices-tbody').innerHTML = rows.length ? rows.map((o) => {
+        const isComp = o.sigs.superintendent && o.sigs.president;
+        const st = getStatus(o.deadline, isComp);
+        const sigBtn = (k, lbl) => `<button type="button" onclick="toggleOfficeSig('${o.id}','${k}')" class="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${o.sigs[k] ? 'bg-senar-green text-white border-senar-green' : 'bg-white text-slate-600 border-slate-300'}">${o.sigs[k] ? '✓ ' : ''}${lbl}</button>`;
+        return `
+          <tr>
+            <td class="py-2.5 px-3 font-mono font-bold text-senar-dark">${o.code}</td>
+            <td class="py-2.5 px-3"><div class="font-semibold">${o.recipient}</div><div class="text-[11px] text-slate-500">${o.subject}</div></td>
+            <td class="py-2.5 px-3 font-mono tabular-nums">${o.deadline || '—'}</td>
+            <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${sigBtn('superintendent', 'Sup')}${sigBtn('president', 'Pres')}</div></td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span></td>
+            <td class="py-2.5 px-3 text-right space-x-2">
+              <button type="button" onclick="openOfficeDraft('${o.id}')" class="text-senar-green font-bold hover:underline cursor-pointer">Minuta</button>
+              <button type="button" onclick="deleteOffice('${o.id}')" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum ofício encontrado.</td></tr>';
+    }
+
+    function renderTechnicians() {
+      const q = (document.getElementById('quick-search').value || '').toLowerCase();
+      const list = state.technicians.filter((t) => !q || `${t.technician} ${t.company} ${t.city} ${t.status}`.toLowerCase().includes(q));
+      document.getElementById('tech-list').innerHTML = list.length ? list.map((t) => {
+        const active = t.id === state.selectedTechId;
+        return `
+          <button type="button" onclick="selectTech('${t.id}')" class="w-full text-left p-3 rounded-xl border transition cursor-pointer ${active ? 'bg-senar-mint border-senar-green' : 'bg-white border-slate-200 hover:bg-senar-bg'}">
+            <div class="font-bold text-xs text-senar-dark">${t.technician}</div>
+            <div class="text-[11px] text-slate-600">${t.company} · ${t.city}</div>
+          </button>
+        `;
+      }).join('') : '<div class="p-4 text-xs text-slate-500">Nenhum técnico encontrado.</div>';
+
+      const sel = state.technicians.find((t) => t.id === state.selectedTechId) || list[0];
+      const panel = document.getElementById('tech-detail-panel');
+      if (!sel) {
+        panel.innerHTML = 'Selecione um técnico na lista ao lado para visualizar os dados da empresa.';
+        return;
+      }
+      const extraRows = Object.entries(sel.extra || {}).map(([k, v]) => `<div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">${k}</div><div class="font-semibold text-senar-ink mt-0.5">${v}</div></div>`).join('');
+      panel.innerHTML = `
+        <div class="space-y-4">
+          <div class="border-b border-slate-200 pb-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-senar-green">Ficha do Técnico &amp; Empresa</div>
+            <h4 class="text-lg font-extrabold text-senar-dark">${sel.technician}</h4>
+            <p class="text-xs text-slate-600">${sel.company}</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Município</div><div class="font-semibold mt-0.5">${sel.city}</div></div>
+            <div class="rounded-xl bg-senar-bg p-3 border border-slate-200"><div class="text-[10px] font-bold uppercase text-slate-500">Situação</div><div class="font-semibold mt-0.5">${sel.status}</div></div>
+            ${extraRows}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBadges() {
+      const prog = getActiveProgram();
+      document.getElementById('badge-memos').textContent = state.memos.filter((m) => m.programId === prog.id).length;
+      document.getElementById('badge-offices').textContent = state.offices.filter((o) => o.programId === prog.id).length;
+      document.getElementById('badge-techs').textContent = state.technicians.length;
+    }
+
+    function renderActiveView() {
+      renderBadges();
+      if (state.activeTab === 'overview') renderOverview();
+      else if (state.activeTab === 'memos') renderMemos();
+      else if (state.activeTab === 'offices') renderOffices();
+      else if (state.activeTab === 'technicians') renderTechnicians();
+    }
+
+    function renderAll() {
+      renderPrograms();
+      switchTab(state.activeTab || 'overview');
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('header-clock').textContent = now.toLocaleString('pt-BR');
+    }
+
+    updateClock();
+    setInterval(updateClock, 30000);
+    renderAll();
+  </script>
+</body>
+</html>
