@@ -1,11 +1,11 @@
 {
   "meta": {
     "source": "BD EMPRESAS",
-    "updated_at": "2026-12-21",
-    "total": 446,
+    "updated_at": "2026-12-22",
+    "total": 448,
     "contracted": 221,
     "terminated": 165,
-    "pending": 60
+    "pending": 62
   },
   "situations": [
     {
@@ -47,6 +47,16 @@
       "label": "Assin. Empresa",
       "value": 2,
       "color": "#6ec046"
+    },
+    {
+      "label": "Análise Jurídica",
+      "value": 1,
+      "color": "#0f766e"
+    },
+    {
+      "label": "Não aprovada no cred.",
+      "value": 1,
+      "color": "#9f1239"
     }
   ]
 }
