@@ -1,14 +1,21 @@
 /* ==========================================================================
    Controlador Principal da Aplicação — SENAR-PA
+   Arquitetura modular (ES Modules) com comentários de manutenção sênior.
    ========================================================================== */
 
 import { loadState, saveState, createDefaultState, loadBdEmpresas } from './store.js';
 import { parseSpreadsheetBuffer } from './importer.js';
 
+// >>> ALTERAR AQUI: Cole a URL /exec gerada no Google Apps Script <<<
+const DRIVE_UPLOAD_ENDPOINT = 'COLE_AQUI_A_URL_DO_GOOGLE_APPS_SCRIPT_EXEC';
+
 let state = loadState();
 let bdData = null;
 let bdChart = null;
 let activeDraftOfficeId = null;
+
+// Cache em memória apenas para pré-visualizar arquivos locais antes/sem envio ao Drive
+const localPreviewCache = new Map();
 
 function showToast(message, type = 'success') {
   const container = document.getElementById('toast-container');
@@ -20,7 +27,7 @@ function showToast(message, type = 'success') {
   }`;
   el.textContent = message;
   container.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
+  setTimeout(() => el.remove(), 3500);
 }
 
 function getActiveProgram() {
@@ -43,6 +50,120 @@ function persistAndRender() {
     showToast('Aviso: armazenamento local indisponível.', 'warn');
   }
   renderAll();
+}
+
+/**
+ * Converte um File do input para Base64 (sem o prefixo data:...;base64,)
+ * para envio ao Google Apps Script.
+ */
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.split(',')[1] || '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Envia o arquivo anexado para a pasta correta no Google Drive via Apps Script.
+ * @param {'memorando'|'oficio'} docType
+ * @param {File|null} file
+ * @param {string} recordId
+ */
+async function uploadDocumentToDrive(docType, file, recordId) {
+  if (!file) return null;
+
+  // Guarda prévia local temporária na sessão atual
+  const localUrl = URL.createObjectURL(file);
+  localPreviewCache.set(recordId, { url: localUrl, mime: file.type, name: file.name });
+
+  if (!DRIVE_UPLOAD_ENDPOINT || DRIVE_UPLOAD_ENDPOINT.startsWith('COLE_AQUI')) {
+    showToast('Anexo salvo localmente para prévia. Configure a URL do Apps Script para enviar ao Drive.', 'warn');
+    return {
+      fileName: file.name,
+      previewUrl: '',
+      viewUrl: '',
+      uploadedToDrive: false,
+    };
+  }
+
+  try {
+    const base64 = await fileToBase64(file);
+    const response = await fetch(DRIVE_UPLOAD_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        tipo: docType,
+        fileName: file.name,
+        mimeType: file.type || 'application/pdf',
+        fileBase64: base64,
+      }),
+    });
+
+    const data = await response.json();
+    if (data.status !== 'ok') {
+      throw new Error(data.mensagem || 'Falha no upload para o Drive.');
+    }
+
+    showToast(`Documento "${file.name}" salvo no Google Drive!`);
+    return {
+      fileId: data.fileId,
+      fileName: data.fileName || file.name,
+      previewUrl: data.previewUrl,
+      viewUrl: data.viewUrl,
+      uploadedToDrive: true,
+    };
+  } catch (err) {
+    showToast(`Erro ao enviar ao Drive (${err.message}). Mantido apenas na sessão.`, 'warn');
+    return {
+      fileName: file.name,
+      previewUrl: '',
+      viewUrl: '',
+      uploadedToDrive: false,
+    };
+  }
+}
+
+/**
+ * Abre o modal de pré-visualização SEM exigir download.
+ */
+function openDocPreview(record, titlePrefix) {
+  const modal = document.getElementById('doc-preview-modal');
+  const titleEl = document.getElementById('doc-preview-title');
+  const extLink = document.getElementById('doc-preview-external');
+  const bodyEl = document.getElementById('doc-preview-body');
+
+  const attachment = record?.attachment;
+  const localCache = localPreviewCache.get(record?.id);
+
+  titleEl.textContent = `${titlePrefix} — ${record?.code || ''} (${attachment?.fileName || 'Anexo'})`;
+
+  if (attachment?.previewUrl) {
+    extLink.href = attachment.viewUrl || attachment.previewUrl;
+    extLink.classList.remove('hidden');
+    bodyEl.innerHTML = `<iframe src="${attachment.previewUrl}" class="w-full h-full border-0" title="Pré-visualização do documento"></iframe>`;
+  } else if (localCache?.url) {
+    extLink.classList.add('hidden');
+    if (localCache.mime.includes('image')) {
+      bodyEl.innerHTML = `<div class="w-full h-full flex items-center justify-center p-4"><img src="${localCache.url}" alt="${localCache.name}" class="max-h-full max-w-full rounded-xl shadow" /></div>`;
+    } else {
+      bodyEl.innerHTML = `<iframe src="${localCache.url}" class="w-full h-full border-0" title="Pré-visualização local"></iframe>`;
+    }
+  } else {
+    extLink.classList.add('hidden');
+    bodyEl.innerHTML = `<div class="h-full flex items-center justify-center p-6 text-xs text-slate-600 text-center">Nenhum arquivo anexado ou sessão reiniciada. Se já foi enviado ao Drive, abra diretamente pela pasta institucional.</div>`;
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function closeDocPreview() {
+  document.getElementById('doc-preview-modal').classList.add('hidden');
+  document.getElementById('doc-preview-body').innerHTML = '';
 }
 
 function switchTab(tab) {
@@ -162,27 +283,42 @@ function renderMemos() {
     const isComp = m.sigs.company && m.sigs.coord && m.sigs.board;
     const st = getStatus(m.deadline, isComp).label;
     if (statusFilter !== 'ALL' && st !== statusFilter) return false;
-    return !q || `${m.code} ${m.requester} ${m.company} ${m.notes}`.toLowerCase().includes(q);
+    return !q || `${m.code} ${m.requester} ${m.company} ${m.subject || ''} ${m.notes}`.toLowerCase().includes(q);
   });
 
+  // Colunas exatas: Nº | Setor / Destino | Assunto | Prazo | Status | Ações
   document.getElementById('memos-tbody').innerHTML = rows.length
     ? rows
         .map((m) => {
           const isComp = m.sigs.company && m.sigs.coord && m.sigs.board;
           const st = getStatus(m.deadline, isComp);
           const sigBtn = (key, label) =>
-            `<button type="button" data-memo-sig="${m.id}:${key}" class="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+            `<button type="button" data-memo-sig="${m.id}:${key}" class="px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
               m.sigs[key] ? 'bg-senar-green text-white border-senar-green' : 'bg-white text-slate-600 border-slate-300'
             }">${m.sigs[key] ? '✓ ' : ''}${label}</button>`;
+
+          const hasDoc = Boolean(m.attachment?.previewUrl || localPreviewCache.has(m.id));
 
           return `
             <tr>
               <td class="py-2.5 px-3 font-mono font-bold text-senar-dark">${m.code}</td>
-              <td class="py-2.5 px-3"><div class="font-semibold">${m.company}</div><div class="text-[11px] text-slate-500">${m.requester}</div></td>
+              <td class="py-2.5 px-3">
+                <div class="font-semibold">${m.requester}</div>
+                <div class="text-[11px] text-slate-500">${m.company}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="font-medium text-senar-ink">${m.subject || m.notes || '—'}</div>
+                ${m.attachment?.fileName ? `<div class="text-[10px] text-senar-green font-semibold">📎 ${m.attachment.fileName}</div>` : ''}
+              </td>
               <td class="py-2.5 px-3 font-mono tabular-nums">${m.deadline || '—'}</td>
-              <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${sigBtn('company', 'Emp')}${sigBtn('coord', 'Coord')}${sigBtn('board', 'Dir')}</div></td>
-              <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span></td>
-              <td class="py-2.5 px-3 text-right"><button type="button" data-memo-del="${m.id}" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button></td>
+              <td class="py-2.5 px-3 space-y-1">
+                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span>
+                <div class="flex flex-wrap gap-1">${sigBtn('company', 'Emp')}${sigBtn('coord', 'Coord')}${sigBtn('board', 'Dir')}</div>
+              </td>
+              <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-2">
+                ${hasDoc ? `<button type="button" data-memo-view="${m.id}" class="text-senar-green font-bold hover:underline cursor-pointer">Ver</button>` : ''}
+                <button type="button" data-memo-del="${m.id}" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button>
+              </td>
             </tr>
           `;
         })
@@ -230,14 +366,21 @@ function renderOffices() {
               o.sigs[key] ? 'bg-senar-green text-white border-senar-green' : 'bg-white text-slate-600 border-slate-300'
             }">${o.sigs[key] ? '✓ ' : ''}${label}</button>`;
 
+          const hasDoc = Boolean(o.attachment?.previewUrl || localPreviewCache.has(o.id));
+
           return `
             <tr>
               <td class="py-2.5 px-3 font-mono font-bold text-senar-dark">${o.code}</td>
-              <td class="py-2.5 px-3"><div class="font-semibold">${o.recipient}</div><div class="text-[11px] text-slate-500">${o.subject}</div></td>
+              <td class="py-2.5 px-3">
+                <div class="font-semibold">${o.recipient}</div>
+                <div class="text-[11px] text-slate-500">${o.subject}</div>
+                ${o.attachment?.fileName ? `<div class="text-[10px] text-senar-green font-semibold">📎 ${o.attachment.fileName}</div>` : ''}
+              </td>
               <td class="py-2.5 px-3 font-mono tabular-nums">${o.deadline || '—'}</td>
               <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${sigBtn('superintendent', 'Sup')}${sigBtn('president', 'Pres')}</div></td>
               <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.label}</span></td>
-              <td class="py-2.5 px-3 text-right space-x-2">
+              <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-2">
+                ${hasDoc ? `<button type="button" data-office-view="${o.id}" class="text-senar-green font-bold hover:underline cursor-pointer">Ver</button>` : ''}
                 <button type="button" data-office-draft="${o.id}" class="text-senar-green font-bold hover:underline cursor-pointer">Minuta</button>
                 <button type="button" data-office-del="${o.id}" class="text-rose-700 font-bold hover:underline cursor-pointer">Excluir</button>
               </td>
@@ -276,9 +419,7 @@ function renderTechnicians() {
 
   const list = state.technicians.filter((t) => {
     const techName = normalizeText(t.technician);
-    if (techQuery && !techName.includes(techQuery)) {
-      return false;
-    }
+    if (techQuery && !techName.includes(techQuery)) return false;
     if (!globalQuery) return true;
     const hay = normalizeText(
       `${t.technician} ${t.nature || ''} ${t.company || ''} ${t.cnpj || ''} ${t.contract || ''} ${t.status || ''} ${t.semaphore || ''} ${t.chain || ''}`
@@ -291,6 +432,7 @@ function renderTechnicians() {
     countEl.textContent = `${list.length} / ${state.technicians.length}`;
   }
 
+  // Exibe SEMPRE o nome do técnico na lista (não o nome da empresa)
   document.getElementById('tech-list').innerHTML = list.length
     ? list
         .map((t) => {
@@ -299,7 +441,7 @@ function renderTechnicians() {
             <button type="button" data-tech-select="${t.id}" class="w-full text-left p-3 rounded-xl border transition cursor-pointer ${
               active ? 'bg-senar-mint border-senar-green' : 'bg-white border-slate-200 hover:bg-senar-bg'
             }">
-              <div class="font-bold text-xs text-senar-dark">${t.technician}</div>
+              <div class="font-bold text-xs text-senar-dark">${t.technician || 'Técnico não informado'}</div>
             </button>
           `;
         })
@@ -428,11 +570,10 @@ function bindEvents() {
   });
 
   document.getElementById('quick-search').addEventListener('input', renderActiveView);
+
   const techSearchInput = document.getElementById('tech-search-input');
   const techSearchClear = document.getElementById('tech-search-clear');
-  if (techSearchInput) {
-    techSearchInput.addEventListener('input', renderTechnicians);
-  }
+  if (techSearchInput) techSearchInput.addEventListener('input', renderTechnicians);
   if (techSearchClear && techSearchInput) {
     techSearchClear.addEventListener('click', () => {
       techSearchInput.value = '';
@@ -440,6 +581,7 @@ function bindEvents() {
       techSearchInput.focus();
     });
   }
+
   document.getElementById('status-filter').addEventListener('change', renderActiveView);
 
   document.querySelectorAll('[data-chart-type]').forEach((btn) => {
@@ -464,17 +606,26 @@ function bindEvents() {
     showToast(`Programa ${sigla} adicionado!`);
   });
 
-  document.getElementById('memo-form').addEventListener('submit', (e) => {
+  // Cadastro de Memorando + upload no Drive
+  document.getElementById('memo-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const prog = getActiveProgram();
+    const id = `m-${Date.now().toString(36)}`;
+    const fileInput = document.getElementById('memo-file');
+    const file = fileInput?.files?.[0] || null;
+
+    const attachment = await uploadDocumentToDrive('memorando', file, id);
+
     state.memos.unshift({
-      id: `m-${Date.now().toString(36)}`,
+      id,
       programId: prog.id,
       code: document.getElementById('memo-code').value.trim(),
       requester: document.getElementById('memo-requester').value.trim(),
       company: document.getElementById('memo-company').value.trim(),
+      subject: document.getElementById('memo-subject').value.trim(),
       deadline: document.getElementById('memo-deadline').value,
       notes: document.getElementById('memo-notes').value.trim(),
+      attachment,
       sigs: { company: false, coord: false, board: false },
     });
     e.target.reset();
@@ -482,17 +633,25 @@ function bindEvents() {
     showToast('Memorando salvo!');
   });
 
-  document.getElementById('office-form').addEventListener('submit', (e) => {
+  // Cadastro de Ofício + upload no Drive
+  document.getElementById('office-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const prog = getActiveProgram();
+    const id = `o-${Date.now().toString(36)}`;
+    const fileInput = document.getElementById('office-file');
+    const file = fileInput?.files?.[0] || null;
+
+    const attachment = await uploadDocumentToDrive('oficio', file, id);
+
     state.offices.unshift({
-      id: `o-${Date.now().toString(36)}`,
+      id,
       programId: prog.id,
       code: document.getElementById('office-code').value.trim(),
       recipient: document.getElementById('office-recipient').value.trim(),
       channel: document.getElementById('office-channel').value.trim() || 'Protocolo Externo',
       deadline: document.getElementById('office-deadline').value,
       subject: document.getElementById('office-subject').value.trim(),
+      attachment,
       superintendentSigner: 'Superintendente — SENAR Administração Regional do Pará',
       presidentSigner: 'Presidente — Sistema FAEPA / SENAR-PA',
       sigs: { superintendent: false, president: false },
@@ -593,6 +752,11 @@ function bindEvents() {
     navigator.clipboard?.writeText(document.getElementById('draft-body').value).then(() => showToast('Minuta copiada!'));
   });
 
+  document.getElementById('close-doc-preview-btn').addEventListener('click', closeDocPreview);
+  document.getElementById('doc-preview-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'doc-preview-modal') closeDocPreview();
+  });
+
   document.getElementById('close-draft-btn').addEventListener('click', closeOfficeDraft);
   document.getElementById('office-draft-backdrop').addEventListener('click', (e) => {
     if (e.target.id === 'office-draft-backdrop') closeOfficeDraft();
@@ -632,6 +796,9 @@ function bindEvents() {
         memo.sigs[key] = !memo.sigs[key];
         persistAndRender();
       }
+    } else if (target.dataset.memoView) {
+      const memo = state.memos.find((m) => m.id === target.dataset.memoView);
+      if (memo) openDocPreview(memo, 'Memorando');
     } else if (target.dataset.memoDel) {
       state.memos = state.memos.filter((m) => m.id !== target.dataset.memoDel);
       persistAndRender();
@@ -643,6 +810,9 @@ function bindEvents() {
         office.sigs[key] = !office.sigs[key];
         persistAndRender();
       }
+    } else if (target.dataset.officeView) {
+      const office = state.offices.find((o) => o.id === target.dataset.officeView);
+      if (office) openDocPreview(office, 'Ofício');
     } else if (target.dataset.officeDel) {
       state.offices = state.offices.filter((o) => o.id !== target.dataset.officeDel);
       persistAndRender();
