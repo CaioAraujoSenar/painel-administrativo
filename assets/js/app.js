@@ -390,9 +390,38 @@ function getSemaphoreBadge(semaphore) {
 function normalizeText(value) {
   return String(value || '')
     .normalize('NFD')
-    .replace(/\u0300-\u036f/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
+}
+
+/** Ordem alfabética (pt-BR, ignora acentos e maiúsculas). Registros sem nome vão para o final. */
+function compareTechnicians(a, b) {
+  const nameA = String(a.technician || '').trim();
+  const nameB = String(b.technician || '').trim();
+  if (!nameA !== !nameB) return nameA ? -1 : 1;
+  return (
+    nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base' }) ||
+    String(a.company || '').localeCompare(String(b.company || ''), 'pt-BR', { sensitivity: 'base' })
+  );
+}
+
+/** Botão com ícone de pasta. Só aceita links http(s); sem link, exibe o ícone desativado. */
+function renderDriveFolderButton(driveUrl) {
+  const icon =
+    '<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+  const url = String(driveUrl || '').trim();
+  if (!/^https?:\/\//i.test(url)) {
+    return `<span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-xs font-bold shrink-0" title="Preencha a coluna PASTA NO DRIVE no Notion">${icon}Sem pasta cadastrada</span>`;
+  }
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="Abrir a pasta da empresa no Google Drive" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-senar-green hover:bg-senar-dark text-white text-xs font-extrabold transition shrink-0">${icon}Pasta no Drive ↗</a>`;
 }
 
 function renderTechnicians() {
@@ -408,10 +437,10 @@ function renderTechnicians() {
     if (techQuery && !techName.includes(techQuery)) return false;
     if (!globalQuery) return true;
     const hay = normalizeText(
-      `${t.technician} ${t.nature || ''} ${t.company || ''} ${t.cnpj || ''} ${t.contract || ''} ${t.status || ''} ${t.semaphore || ''} ${t.chain || ''}`
+      `${t.technician} ${t.nature || ''} ${t.company || ''} ${t.cnpj || ''} ${t.contract || ''} ${t.status || ''} ${t.semaphore || ''} ${t.chain || ''} ${t.supervisor || ''} ${t.email || ''} ${t.serviceOrder || ''}`
     );
     return hay.includes(globalQuery);
-  });
+  }).sort(compareTechnicians);
 
   const countEl = document.getElementById('tech-filter-count');
   if (countEl) countEl.textContent = `${list.length} / ${state.technicians.length}`;
@@ -439,21 +468,33 @@ function renderTechnicians() {
   }
 
   const semCls = getSemaphoreBadge(selected.semaphore);
+  const email = String(selected.email || '').trim();
   const fields = [
-    ['NATUREZA', selected.nature || '—'],
-    ['NOME DA EMPRESA', selected.company || '—'],
-    ['CNPJ', selected.cnpj || '—'],
-    ['CONTRATO', selected.contract || '—'],
-    ['SITUAÇÃO', selected.status || '—'],
-    ['SEMÁFORO', `<span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${semCls}">${selected.semaphore || '—'}</span>`],
-    ['CADEIA PRODUTIVA ATUAL', selected.chain || '—'],
+    ['SUPERVISOR', escapeHtml(selected.supervisor || 'Não informado')],
+    ['NATUREZA', escapeHtml(selected.nature || '—')],
+    ['NOME DA EMPRESA', escapeHtml(selected.company || '—')],
+    ['CNPJ', escapeHtml(selected.cnpj || '—')],
+    [
+      'E-MAIL DA EMPRESA',
+      email
+        ? `<a href="mailto:${escapeHtml(email)}" class="text-senar-green hover:underline break-all">${escapeHtml(email)}</a>`
+        : 'Não informado',
+    ],
+    ['CONTRATO', escapeHtml(selected.contract || '—')],
+    ['ORDEM DE SERVIÇO', escapeHtml(selected.serviceOrder || 'Não informada')],
+    ['SITUAÇÃO', escapeHtml(selected.status || '—')],
+    ['SEMÁFORO', `<span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${semCls}">${escapeHtml(selected.semaphore || '—')}</span>`],
+    ['CADEIA PRODUTIVA ATUAL', escapeHtml(selected.chain || '—')],
   ];
 
   panel.innerHTML = `
     <div class="space-y-4">
-      <div class="border-b border-slate-200 pb-3">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-senar-green">Informações do Técnico &amp; Empresa</div>
-        <h4 class="text-lg font-extrabold text-senar-dark">${selected.technician}</h4>
+      <div class="border-b border-slate-200 pb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-senar-green">Informações do Técnico &amp; Empresa</div>
+          <h4 class="text-lg font-extrabold text-senar-dark">${escapeHtml(selected.technician || 'Técnico não informado')}</h4>
+        </div>
+        ${renderDriveFolderButton(selected.driveUrl)}
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${fields
@@ -672,7 +713,7 @@ function bindEvents() {
           return;
         }
         state.technicians = imported;
-        state.selectedTechId = imported[0].id;
+        state.selectedTechId = [...imported].sort(compareTechnicians)[0].id;
         persistAndRender();
         showToast(`${imported.length} registros importados de ${file.name}!`);
       } catch {
