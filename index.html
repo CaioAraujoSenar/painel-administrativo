@@ -103,6 +103,7 @@
 
   <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
+    <!-- Programas -->
     <section class="card-surface p-5 border-l-[5px] border-l-senar-green space-y-3.5 no-print">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -124,6 +125,7 @@
       <div id="program-chips" class="flex flex-wrap gap-2"></div>
     </section>
 
+    <!-- Navegação por Abas -->
     <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 no-print">
       <nav class="flex flex-wrap gap-2" role="tablist" aria-label="Abas principais">
         <button type="button" data-tab="overview" class="tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
@@ -159,27 +161,28 @@
       </div>
     </section>
 
+    <!-- ABA 1: VISÃO GERAL -->
     <section id="tab-overview" class="tab-panel space-y-6">
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="card-surface p-5">
           <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total de Registros (BD)</div>
-          <div id="kpi-bd-total" class="mt-1 text-3xl font-extrabold text-senar-dark tabular-nums">446</div>
+          <div id="kpi-bd-total" class="mt-1 text-3xl font-extrabold text-senar-dark tabular-nums">448</div>
           <div class="mt-1 text-xs text-slate-500">100,0% da base consolidada</div>
         </div>
         <div class="card-surface p-5">
           <div class="text-[11px] font-bold uppercase tracking-wider text-senar-green">Contratadas</div>
           <div id="kpi-bd-contracted" class="mt-1 text-3xl font-extrabold text-senar-green tabular-nums">221</div>
-          <div class="mt-1 text-xs text-slate-500">49,6% ativas / em contrato</div>
+          <div class="mt-1 text-xs text-slate-500">Ativas / em contrato</div>
         </div>
         <div class="card-surface p-5">
           <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Distratadas</div>
           <div id="kpi-bd-terminated" class="mt-1 text-3xl font-extrabold text-rose-700 tabular-nums">165</div>
-          <div class="mt-1 text-xs text-slate-500">37,0% encerradas / distratos</div>
+          <div class="mt-1 text-xs text-slate-500">Encerradas / distratos</div>
         </div>
         <div class="card-surface p-5">
           <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Em Tramitação / Pendências</div>
           <div id="kpi-bd-pending" class="mt-1 text-3xl font-extrabold text-amber-700 tabular-nums">60</div>
-          <div class="mt-1 text-xs text-slate-500">13,5% (OS, CND, Memo, Assin.)</div>
+          <div class="mt-1 text-xs text-slate-500">OS, CND, Memo, Assin.</div>
         </div>
       </div>
 
@@ -236,14 +239,25 @@
       </div>
     </section>
 
+    <!-- ABA 2: MEMORANDOS -->
     <section id="tab-memos" class="tab-panel hidden space-y-6">
       <div id="memo-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div class="lg:col-span-4 card-surface p-5 space-y-3">
-          <div>
-            <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Memorando (Interno)</h3>
-            <p class="text-[11px] text-slate-500">Esteira: <strong>Empresa → Coordenação → Diretoria</strong>.</p>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Memorando (Interno)</h3>
+              <p class="text-[11px] text-slate-500">Esteira: <strong>Empresa → Coordenação → Diretoria</strong>.</p>
+            </div>
+            <a
+              href="https://drive.google.com/drive/folders/17eS-wgqRXkwdIWTSLttWU5f0CefIWuc2?usp=drive_link"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-[11px] font-bold text-senar-green hover:underline shrink-0"
+            >
+              Pasta Drive ↗
+            </a>
           </div>
           <form id="memo-form" class="space-y-2.5 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -263,6 +277,14 @@
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Destino / Empresa *</label>
               <input id="memo-company" type="text" required placeholder="Ex.: Amazônia Leite & Campo Ltda" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Assunto *</label>
+              <input id="memo-subject" type="text" required placeholder="Ex.: Contratação de técnico / Aditivo" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Anexar Memorando (salva no Drive de Memorandos)</label>
+              <input id="memo-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" class="w-full rounded-xl border border-slate-300 bg-senar-bg px-3 py-1.5 text-[11px]" />
             </div>
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Observações</label>
@@ -285,8 +307,8 @@
                 <tr class="border-b border-slate-200 bg-senar-mint text-senar-dark uppercase text-[11px]">
                   <th class="py-2.5 px-3">Nº</th>
                   <th class="py-2.5 px-3">Setor / Destino</th>
+                  <th class="py-2.5 px-3">Assunto</th>
                   <th class="py-2.5 px-3">Prazo</th>
-                  <th class="py-2.5 px-3">Assinaturas (3)</th>
                   <th class="py-2.5 px-3">Status</th>
                   <th class="py-2.5 px-3 text-right">Ações</th>
                 </tr>
@@ -298,14 +320,25 @@
       </div>
     </section>
 
+    <!-- ABA 3: OFÍCIOS -->
     <section id="tab-offices" class="tab-panel hidden space-y-6">
       <div id="office-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div class="lg:col-span-4 card-surface p-5 space-y-3">
-          <div>
-            <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Ofício (Externo)</h3>
-            <p class="text-[11px] text-slate-500">Esteira: <strong>Superintendente → Presidente</strong>.</p>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-senar-dark">Cadastrar Ofício (Externo)</h3>
+              <p class="text-[11px] text-slate-500">Esteira: <strong>Superintendente → Presidente</strong>.</p>
+            </div>
+            <a
+              href="https://drive.google.com/drive/folders/1V2f13bNvWuyJ_cg20I_qoeOAe2t0tZf2?usp=drive_link"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-[11px] font-bold text-senar-green hover:underline shrink-0"
+            >
+              Pasta Drive ↗
+            </a>
           </div>
           <form id="office-form" class="space-y-2.5 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -329,6 +362,10 @@
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Assunto *</label>
               <textarea id="office-subject" rows="2" required placeholder="Ex.: Encaminhamento de relação..." class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Anexar Ofício (salva no Drive de Ofícios)</label>
+              <input id="office-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" class="w-full rounded-xl border border-slate-300 bg-senar-bg px-3 py-1.5 text-[11px]" />
             </div>
             <button type="submit" class="w-full py-2.5 rounded-xl bg-senar-green hover:bg-senar-dark text-white font-extrabold transition cursor-pointer">
               Salvar Ofício
@@ -360,6 +397,7 @@
       </div>
     </section>
 
+    <!-- ABA 4: TÉCNICOS & EMPRESAS -->
     <section id="tab-technicians" class="tab-panel hidden space-y-6">
       <div class="card-surface p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
@@ -412,6 +450,28 @@
 
   </main>
 
+  <!-- MODAL: PRÉ-VISUALIZAÇÃO DO DOCUMENTO (SEM BAIXAR) -->
+  <div id="doc-preview-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl w-full max-w-4xl h-[82vh] shadow-float flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-senar-green">Visualização Institucional</span>
+          <h3 id="doc-preview-title" class="text-sm font-extrabold text-senar-dark">Documento</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="doc-preview-external" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-senar-mint text-senar-dark text-xs font-bold">
+            Abrir no Drive ↗
+          </a>
+          <button id="close-doc-preview-btn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold cursor-pointer">
+            Fechar ✕
+          </button>
+        </div>
+      </div>
+      <div id="doc-preview-body" class="flex-1 bg-slate-100 overflow-hidden"></div>
+    </div>
+  </div>
+
+  <!-- DRAWER: MINUTA DE OFÍCIO -->
   <div id="office-draft-backdrop" class="hidden fixed inset-0 z-50 bg-black/50 flex justify-end no-print">
     <aside class="bg-white w-full max-w-xl h-full shadow-float flex flex-col justify-between overflow-y-auto thin-scroll">
       <div class="p-6 space-y-4">
@@ -459,6 +519,7 @@
     </aside>
   </div>
 
+  <!-- MODAL: CADASTRO MANUAL DE TÉCNICO -->
   <div id="tech-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-float space-y-4">
       <div class="flex items-center justify-between border-b border-slate-200 pb-3">
