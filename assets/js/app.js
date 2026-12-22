@@ -6,15 +6,16 @@
 import { loadState, saveState, createDefaultState, loadBdEmpresas } from './store.js';
 import { parseSpreadsheetBuffer } from './importer.js';
 
-// >>> ALTERAR AQUI: Cole a URL /exec gerada no Google Apps Script <<<
-const DRIVE_UPLOAD_ENDPOINT = 'COLE_AQUI_A_URL_DO_GOOGLE_APPS_SCRIPT_EXEC';
+// Endpoint institucional do Google Apps Script (Memorandos e Ofícios -> Drive)
+const DRIVE_UPLOAD_ENDPOINT =
+  'https://script.google.com/macros/s/AKfycbzAlhWq5E6Mbbc3D_s8ebe0Q9EK-PBaIkwRH1lNnTpHkCLSQJd44rbKkKad5zVqE7fb/exec';
 
 let state = loadState();
 let bdData = null;
 let bdChart = null;
 let activeDraftOfficeId = null;
 
-// Cache em memória apenas para pré-visualizar arquivos locais antes/sem envio ao Drive
+// Cache em memória apenas para pré-visualizar arquivos locais na sessão atual
 const localPreviewCache = new Map();
 
 function showToast(message, type = 'success') {
@@ -52,10 +53,6 @@ function persistAndRender() {
   renderAll();
 }
 
-/**
- * Converte um File do input para Base64 (sem o prefixo data:...;base64,)
- * para envio ao Google Apps Script.
- */
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -70,26 +67,13 @@ function fileToBase64(file) {
 
 /**
  * Envia o arquivo anexado para a pasta correta no Google Drive via Apps Script.
- * @param {'memorando'|'oficio'} docType
- * @param {File|null} file
- * @param {string} recordId
+ * Usa text/plain para evitar preflight CORS bloqueado pelo Apps Script.
  */
 async function uploadDocumentToDrive(docType, file, recordId) {
   if (!file) return null;
 
-  // Guarda prévia local temporária na sessão atual
   const localUrl = URL.createObjectURL(file);
   localPreviewCache.set(recordId, { url: localUrl, mime: file.type, name: file.name });
-
-  if (!DRIVE_UPLOAD_ENDPOINT || DRIVE_UPLOAD_ENDPOINT.startsWith('COLE_AQUI')) {
-    showToast('Anexo salvo localmente para prévia. Configure a URL do Apps Script para enviar ao Drive.', 'warn');
-    return {
-      fileName: file.name,
-      previewUrl: '',
-      viewUrl: '',
-      uploadedToDrive: false,
-    };
-  }
 
   try {
     const base64 = await fileToBase64(file);
@@ -104,7 +88,14 @@ async function uploadDocumentToDrive(docType, file, recordId) {
       }),
     });
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error('Resposta inválida do Apps Script (verifique implantação e permissões).');
+    }
+
     if (data.status !== 'ok') {
       throw new Error(data.mensagem || 'Falha no upload para o Drive.');
     }
@@ -128,9 +119,6 @@ async function uploadDocumentToDrive(docType, file, recordId) {
   }
 }
 
-/**
- * Abre o modal de pré-visualização SEM exigir download.
- */
 function openDocPreview(record, titlePrefix) {
   const modal = document.getElementById('doc-preview-modal');
   const titleEl = document.getElementById('doc-preview-title');
@@ -413,9 +401,7 @@ function renderTechnicians() {
   const techQuery = normalizeText(techInput?.value || '');
   const globalQuery = normalizeText(document.getElementById('quick-search')?.value || '');
 
-  if (clearBtn) {
-    clearBtn.classList.toggle('hidden', !techQuery);
-  }
+  if (clearBtn) clearBtn.classList.toggle('hidden', !techQuery);
 
   const list = state.technicians.filter((t) => {
     const techName = normalizeText(t.technician);
@@ -428,11 +414,8 @@ function renderTechnicians() {
   });
 
   const countEl = document.getElementById('tech-filter-count');
-  if (countEl) {
-    countEl.textContent = `${list.length} / ${state.technicians.length}`;
-  }
+  if (countEl) countEl.textContent = `${list.length} / ${state.technicians.length}`;
 
-  // Exibe SEMPRE o nome do técnico na lista (não o nome da empresa)
   document.getElementById('tech-list').innerHTML = list.length
     ? list
         .map((t) => {
@@ -606,7 +589,6 @@ function bindEvents() {
     showToast(`Programa ${sigla} adicionado!`);
   });
 
-  // Cadastro de Memorando + upload no Drive
   document.getElementById('memo-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const prog = getActiveProgram();
@@ -633,7 +615,6 @@ function bindEvents() {
     showToast('Memorando salvo!');
   });
 
-  // Cadastro de Ofício + upload no Drive
   document.getElementById('office-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const prog = getActiveProgram();
